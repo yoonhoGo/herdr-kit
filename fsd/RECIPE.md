@@ -30,7 +30,7 @@ Full Self Development(자율 주행). `FSD` 스페이스에 상주하는 오케�
 | 개입 `disengaged` | 사람 · FSD(시작 실패) | `/stop id 사유`(`개입`·`멈추기`) |
 | 거절 `rejected` | 사람 | 이전 제안의 `거절`, `/stop id 사유` |
 
-- **계획 게이트는 믿을 수 있는 계획이 없을 때 켜진다.** 처음부터 계획이 있고(`add`의 `plan`) 출처가 없거나(개발자 요청) 모두 Jira 이슈면 대기열에서 바로 구현으로 간다. Slack 등 다른 출처가 하나라도 붙은 계획은 검토 전 초안으로만 워커에게 가며, 계획이 없을 때처럼 워커가 계획을 올리고 사람이 승인해야 구현으로 간다. 출처는 누구나 쓸 수 있으니 오케스트레이터의 말이 아니라 출처 링크의 호스트로 판단한다(`trustedPlan`). 대기열에서 나갈 곳을 `model.mjs`의 이동 표와 `startStage`가 정한다. 워커와 오케스트레이터는 이 게이트를 건너뛸 수 없다.
+- **계획 게이트는 믿을 수 있는 계획이 없을 때 켜진다.** 처음부터 계획이 있고(`add`의 `plan`) 출처가 없거나(개발자 요청) 모두 `config.json`의 `jira`에 적은 회사 Jira 호스트의 이슈면 대기열에서 바로 구현으로 간다. atlassian.net 사이트는 누구나 만들 수 있어 호스트를 정확히 맞춘다. Slack 등 다른 출처가 하나라도 붙은 계획은 검토 전 초안으로만 워커에게 가며, 계획이 없을 때처럼 워커가 계획을 올리고 사람이 승인해야 구현으로 간다. 출처는 누구나 쓸 수 있으니 오케스트레이터의 말이 아니라 출처 링크의 호스트로 판단한다(`trustedPlan`, 대기열에 넣을 때 `planTrusted`로 남긴다). 대기열에서 나갈 곳을 `model.mjs`의 이동 표와 `startStage`가 정한다. 워커와 오케스트레이터는 이 게이트를 건너뛸 수 없다.
 - **머지 게이트는 항상 켜져 있다.** 완료로 옮기는 것은 사람뿐이고, PR 리뷰 대기에서만 된다. 워커와 오케스트레이터는 머지하지 않는다.
 - **채팅 바**: `/`로 시작하면 FSD가 바로 실행한다. 그 밖의 말은 오케스트레이터 터미널로 그대로 보낸다(`hc send`). 오케스트레이터가 없으면 그 말을 첫 메시지로 띄운다.
 
@@ -70,7 +70,7 @@ Full Self Development(자율 주행). `FSD` 스페이스에 상주하는 오케�
    ```
 
 2. 오케스트레이터에 스킬 설치는 필요 없다. FSD가 띄운 Claude Code가 Herdr 홈의 `mods/fsd/GUIDE.md`를 읽는다. 스캔하려면 Claude Code에 Slack·Atlassian MCP가 연결돼 있어야 한다.
-3. 허용 저장소를 바꾸려면 Herdr 홈의 `data/fsd/config.json`에 `{ "roots": ["~/workspace", "~/code"] }`를 둔다. 없으면 `~/workspace` 아래만 받는다.
+3. 허용 저장소를 바꾸려면 Herdr 홈의 `data/fsd/config.json`에 `{ "roots": ["~/workspace", "~/code"] }`를 둔다. 없으면 `~/workspace` 아래만 받는다. 계획을 믿을 회사 Jira는 같은 파일의 `"jira": ["example.atlassian.net"]`에 호스트로 적는다. 없으면 Jira에서 온 계획도 승인을 받는다.
 
    ```sh
    fsd="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/fsd/fsd.mjs"
@@ -101,7 +101,7 @@ Full Self Development(자율 주행). `FSD` 스페이스에 상주하는 오케�
 
 - 설치 후 `herdr-app check "${HERDR_APP_HOME:-$HOME/.config/herdr-app}/mods/fsd"`가 통과하고 `node fsd/check.mjs`가 `check ok`를 찍는다.
 - 채팅 바에 할 일을 적으면 `FSD` 스페이스에 `오케스트레이터` 탭이 뜨고, 오케스트레이터가 `add`한 목표가 대기열을 거쳐 `fsd/<id>` worktree와 `FSD · <id>` 스페이스로 착수된다. `~/workspace` 밖 저장소나 http(s)가 아닌 링크는 `add`가 거부한다.
-- 계획 없이 들어온 목표는 워커가 계획을 올리면 개입 필요 칸에 계획 본문이 보이고, `/approve id` 전에는 워커가 `pr_ready`를 보고할 수 없다. 개발자 요청이나 Jira 이슈에서 온 계획이 있는 목표는 바로 구현 중으로 시작하고, Slack 출처가 붙은 계획은 계획 중으로 시작한다.
+- 계획 없이 들어온 목표는 워커가 계획을 올리면 개입 필요 칸에 계획 본문이 보이고, `/approve id` 전에는 워커가 `pr_ready`를 보고할 수 없다. 개발자 요청이나 설정한 회사 Jira 이슈에서 온 계획이 있는 목표는 바로 구현 중으로 시작하고, Slack 출처가 붙은 계획은 계획 중으로 시작한다.
 - 워커가 PR을 보고하면 PR 링크가 보이고, `/merged id`가 Herdr의 확인을 거쳐 스페이스를 닫는다.
 - 주행 중 카드에 워커의 활동과 마지막 도구 한 줄이, 맨 위에 오케스트레이터의 한 줄이 보인다.
 - `/pause`하면 대기열이 멈추고 달리는 워커는 계속한다. `/stop id 사유`하면 워커가 멈추고 사유가 기록에 남으며, 그 터미널이 뜬다.

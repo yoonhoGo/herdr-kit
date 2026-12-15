@@ -36,10 +36,15 @@ const MOVES = {
 const FIELDS = { human: ["reason"], auto: ["branch", "worktree", "space", "reason"], worker: ["plan", "pr", "note", "activity", "tool"] };
 const LIMITS = { branch: 200, worktree: 1000, space: 120, reason: 300, plan: 8000, note: 300, tool: 200 };
 
-// 승인 없이 구현해도 되는 계획: 출처가 없거나(개발자 요청) 모든 출처가 Jira 이슈인 목표의 계획.
+// 승인 없이 구현해도 되는 계획: 출처가 없거나(개발자 요청) 모든 출처가 설정한 회사 Jira(config.json의 jira 호스트) 이슈인 목표의 계획.
+// atlassian.net 사이트는 누구나 만들 수 있으니 호스트를 정확히 맞춘다. 설정이 없으면 Jira에서 온 계획도 승인을 받는다.
 // Slack처럼 누구나 쓸 수 있는 출처가 하나라도 붙으면 계획은 검토 전 초안일 뿐이다. 오케스트레이터의 말이 아니라 출처 호스트로 판단한다.
-export const trustedPlan = (goal) => Boolean(goal.plan) && (goal.sources ?? []).every((source) => referenceSite(source.url).icon === "jira");
-export const startStage = (goal) => (trustedPlan(goal) ? "building" : "planning");
+export const trustedPlan = (goal, jira) => Boolean(goal.plan) && (goal.sources ?? []).every((source) => {
+  const site = referenceSite(source.url);
+  return site.icon === "jira" && jira.includes(site.host);
+});
+// 대기열에 넣을 때 FSD가 계산해 남긴 planTrusted로 정한다. 입력으로는 받지 않는다.
+export const startStage = (goal) => (goal.planTrusted ? "building" : "planning");
 
 export const goalsPath = (home) => `${home}/data/fsd/goals.json`;
 export const configPath = (home) => `${home}/data/fsd/config.json`;
@@ -53,6 +58,15 @@ function text(value, name, max) {
 }
 
 // 목표가 고를 수 있는 저장소의 뿌리. config.json의 roots, 없으면 ~/workspace.
+// config.json의 jira: 계획을 믿을 회사 Jira 호스트(예: ["example.atlassian.net"]). 없으면 빈 목록이라 Jira 계획도 승인을 받는다.
+export function parseJira(raw) {
+  const jira = (raw ? JSON.parse(raw).jira : undefined) ?? [];
+  if (!Array.isArray(jira) || !jira.every((host) => typeof host === "string" && /^[a-z0-9.-]+$/i.test(host))) {
+    throw new Error("config.json jira: 호스트 이름 배열이어야 합니다");
+  }
+  return jira.map((host) => host.toLowerCase().replace(/\.$/, ""));
+}
+
 export function parseRoots(raw, userHome) {
   const roots = raw ? JSON.parse(raw).roots : ["~/workspace"];
   if (!Array.isArray(roots) || !roots.length) throw new Error("config.json roots: 경로 배열이어야 합니다");
@@ -107,14 +121,14 @@ export function checkGoal(input, roots) {
 }
 
 // 새 목표를 대기열 끝에 넣거나, 아직 대기열에 있는 같은 id를 고친다. 이미 다룬 목표나 출처는 다시 넣지 않는다.
-export function enqueue(board, input, roots, now) {
+export function enqueue(board, input, roots, now, jira = []) {
   const fields = checkGoal(input, roots);
   const old = board.goals.find((goal) => goal.id === fields.id);
   if (old && old.stage !== "queued") throw new Error(`${fields.id}: 이미 ${STAGES[old.stage]} 상태입니다. 다른 일이면 새 id를 쓰세요`);
   const urls = new Set(fields.sources.map((source) => source.url));
   const twin = board.goals.find((goal) => goal.id !== fields.id && goal.sources?.some((source) => urls.has(source.url)));
   if (twin) throw new Error(`이미 ${twin.id}(${STAGES[twin.stage]})에서 다룬 출처입니다`);
-  const goal = { ...fields, stage: "queued", since: old?.since ?? now };
+  const goal = { ...fields, planTrusted: trustedPlan(fields, jira), stage: "queued", since: old?.since ?? now };
   return { ...board, goals: old ? board.goals.map((g) => (g === old ? goal : g)) : [...board.goals, goal] };
 }
 
@@ -132,7 +146,7 @@ export function move(board, id, to, by, fields, now) {
     throw new Error(`${id}: ${STAGES[goal.stage]}에서 ${to === null ? "메모를 남길" : `${STAGES[to] ?? to}(으)로 옮길`} 수 없습니다`);
   }
   if (by === "auto" && goal.stage === "queued" && to !== "disengaged" && to !== startStage(goal)) {
-    throw new Error(`${id}: ${trustedPlan(goal) ? "승인 없이 구현할 계획이 있는 목표는 구현부터" : "이 목표는 계획부터"} 시작합니다`);
+    throw new Error(`${id}: ${goal.planTrusted ? "승인 없이 구현할 계획이 있는 목표는 구현부터" : "이 목표는 계획부터"} 시작합니다`);
   }
   const clean = {};
   for (const [key, value] of Object.entries(fields)) {
@@ -199,7 +213,7 @@ export function workerSettings(cli, id) {
 // 출처에서 옮긴 계획 초안은 출처와 같이 검토 전 자료로 넘긴다.
 export function workerTask(goal, cli) {
   const report = `node "${cli}" report ${goal.id}`;
-  const trusted = trustedPlan(goal);
+  const trusted = Boolean(goal.planTrusted);
   const rules = [
     ...(trusted
       ? ["이 목표에는 처음부터 계획이 있습니다. 계획 승인을 기다리지 말고 그 계획대로 구현합니다."]
