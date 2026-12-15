@@ -27,8 +27,10 @@ function findNode(node, id) {
   return null;
 }
 
-// 워커는 report마다 자기 터미널을 남긴다. 그 전에는 승인 때 만든 스페이스 이름으로 찾는다.
-const agentOf = (goal, list) => list.find((a) => a.address === goal.terminal) ?? list.find((a) => a.space_name === goal.space);
+// 워커는 승인 때 만든 스페이스(FSD · <id>)의 에이전트다. 보고한 쪽이 남긴 주소는 믿지 않는다.
+const agentOf = (goal, list) => list.find((a) => a.space_name === goal.space);
+// 사람이 본 카드와 지금 파일의 카드가 같은가. 워커가 자주 바꾸는 한 줄 메모만 빼고 비교한다.
+const sameCard = ({ note: _a, ...a }, { note: _b, ...b }) => JSON.stringify(a) === JSON.stringify(b);
 const message = (error) => String(error?.message ?? error);
 
 function ago(iso) {
@@ -155,13 +157,17 @@ export default class Fsd extends View {
     });
   }
 
-  // 읽은 그대로일 때만 쓴다. 그사이 CLI가 썼으면 실패하고, 다시 누르면 새 내용으로 한다.
-  async change(id, to, fields) {
+  // 화면에 보인 카드(seen) 그대로일 때만 옮긴다. 승인한 내용과 워커가 받는 내용이 어긋나지 않게.
+  // 쓰기도 읽은 그대로일 때만 한다(CAS). 그사이 바뀌었으면 실패하고, 새 내용을 보고 다시 누른다.
+  async change(seen, to, fields) {
     const path = goalsPath(appHome());
     const raw = await readTextFile(path);
-    const board = move(parseBoard(raw), id, to, "human", fields, new Date().toISOString());
+    const current = parseBoard(raw);
+    const now = current.goals.find((goal) => goal.id === seen.id);
+    if (now && !sameCard(now, seen)) throw new Error("카드가 방금 바뀌었습니다. 바뀐 내용을 확인하고 다시 누르세요.");
+    const board = move(current, seen.id, to, "human", fields, new Date().toISOString());
     await writeTextFile(path, `${JSON.stringify(board, null, 2)}\n`, raw);
-    return board.goals.find((goal) => goal.id === id);
+    return board.goals.find((goal) => goal.id === seen.id);
   }
 
   act(cx, goal, work) {
@@ -193,14 +199,14 @@ export default class Fsd extends View {
       const branch = `fsd/${goal.id}`;
       const worktree = `${await worktreeRoot()}/${goal.repo.split("/").pop()}/fsd-${goal.id}`;
       // 상태부터 바꿔 두 번 눌러도 한 번만 시작한다. git이 실패하면 제안으로 되돌린다.
-      const started = await this.change(goal.id, "planning", { branch, worktree, space: `FSD · ${goal.id}` });
+      const started = await this.change(goal, "planning", { branch, worktree, space: `FSD · ${goal.id}` });
       try {
         await exec("git", ["-C", goal.repo, "fetch", "--quiet", "origin"], { timeout: 60000 }).catch(() => null);
         const head = await exec("git", ["-C", goal.repo, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]);
         const added = await exec("git", ["-C", goal.repo, "worktree", "add", "-b", branch, worktree, head.code === 0 ? head.stdout.trim() : "HEAD"]);
         if (added.code !== 0) throw new Error(added.stderr.trim() || "git worktree add에 실패했습니다");
       } catch (error) {
-        await this.change(goal.id, "proposed", {});
+        await this.change(started, "proposed", {});
         throw error;
       }
       run("space.new", { name: started.space, folder: worktree, argv, task: workerTask(started, `${appHome()}/mods/fsd/fsd.mjs`), focus: false });
@@ -212,7 +218,7 @@ export default class Fsd extends View {
     this.act(cx, goal, async () => {
       const agent = agentOf(goal, agents());
       if (!agent) throw new Error("워커 에이전트를 찾지 못했습니다. 스페이스가 닫혔는지 확인하세요.");
-      await this.change(goal.id, to, {});
+      await this.change(goal, to, {});
       const sent = await hc(["send", agent.address, text]);
       if (sent.code !== 0) throw new Error(`단계는 바꿨지만 메시지를 보내지 못했습니다. 터미널에서 직접 전하세요: ${sent.stderr.trim()}`);
     });
@@ -222,14 +228,14 @@ export default class Fsd extends View {
     this.act(cx, goal, async () => {
       const agent = agentOf(goal, agents());
       if (agent) await hc(["interrupt", agent.address]);
-      await this.change(goal.id, "disengaged", { reason });
+      await this.change(goal, "disengaged", { reason });
       if (agent) run("terminal.peek", { terminal: agent.address });
     });
   }
 
   finish(cx, goal) {
     this.act(cx, goal, async () => {
-      await this.change(goal.id, "done", {});
+      await this.change(goal, "done", {});
       const space = spaces().find((s) => s.name === goal.space);
       if (space) run("space.close", { id: space.id });
     });
@@ -273,7 +279,7 @@ export default class Fsd extends View {
   submit(cx, goal) {
     const { action, input } = this.draft;
     const text = input.value().trim();
-    if (action === "reject") this.act(cx, goal, () => this.change(goal.id, "rejected", { reason: text }));
+    if (action === "reject") this.act(cx, goal, () => this.change(goal, "rejected", { reason: text }));
     else if (action === "revise") this.reply(cx, goal, "planning", `계획 수정 요청: ${text}`);
     else if (action === "changes") this.reply(cx, goal, "building", `PR 변경 요청: ${text}`);
     else this.disengage(cx, goal, text);

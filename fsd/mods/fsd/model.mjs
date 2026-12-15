@@ -22,8 +22,8 @@ const MOVES = {
   },
   worker: { planning: ["plan_ready"], building: ["pr_ready"] },
 };
-const FIELDS = { human: ["branch", "worktree", "space", "reason"], worker: ["plan", "pr", "note", "terminal"] };
-const LIMITS = { branch: 200, worktree: 1000, space: 120, reason: 300, plan: 8000, note: 300, terminal: 120 };
+const FIELDS = { human: ["branch", "worktree", "space", "reason"], worker: ["plan", "pr", "note"] };
+const LIMITS = { branch: 200, worktree: 1000, space: 120, reason: 300, plan: 8000, note: 300 };
 
 export const goalsPath = (home) => `${home}/data/fsd/goals.json`;
 export const configPath = (home) => `${home}/data/fsd/config.json`;

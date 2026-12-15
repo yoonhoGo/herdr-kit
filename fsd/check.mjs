@@ -38,7 +38,8 @@ assert.throws(() => move(board, "ab-42", "plan_ready", "worker", { plan: "1. 검
 assert.throws(() => move(board, "ab-42", null, "worker", { pr: "file:///etc/passwd" }, "t3"), /http/);
 assert.throws(() => move(board, "ab-42", null, "worker", { pr: "https://github.com/org/account/pull/9" }, "t3"), /pr_ready/);
 assert.throws(() => move(board, "ab-42", null, "worker", { plan: "몰래 바꾼 계획" }, "t3"), /plan_ready/);
-board = move(board, "ab-42", null, "worker", { note: "코드 읽는 중", terminal: "t7" }, "t3");
+assert.throws(() => move(board, "ab-42", null, "worker", { terminal: "t99" }, "t3"), /terminal/);
+board = move(board, "ab-42", null, "worker", { note: "코드 읽는 중" }, "t3");
 board = move(board, "ab-42", null, "worker", { note: "  코드 읽는 중 " }, "t3");
 assert.deepEqual([board.goals[0].stage, board.goals[0].since, board.goals[0].note], ["planning", "t2", "코드 읽는 중"]);
 board = move(board, "ab-42", "plan_ready", "worker", { plan: "1. 검증" }, "t4");

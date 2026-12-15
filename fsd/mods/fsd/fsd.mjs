@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -16,6 +17,17 @@ async function readStdin() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
   return Buffer.concat(chunks).toString("utf8");
+}
+
+// 보고는 승인 때 만든 그 목표의 스페이스(FSD · <id>) 안 터미널에서만 받는다. 스캔 에이전트 같은 다른 터미널은
+// 계획이나 PR 링크를 올려 계획 게이트를 건너뛸 수 없다.
+// ponytail: 셸을 쓰는 로컬 에이전트는 goals.json을 직접 고칠 수 있다. 그 경계는 Claude Code의 권한 확인이다.
+function reporterSpace() {
+  const terminal = process.env.HC_TERMINAL_ID;
+  if (!terminal) throw new Error("워커의 Herdr 터미널에서 실행하세요(HC_TERMINAL_ID가 없습니다)");
+  const state = JSON.parse(execFileSync("herdr-app", ["ls"], { encoding: "utf8", timeout: 5000 }));
+  return (state.spaces ?? []).find((space) => (space.tabs ?? [])
+    .some((tab) => (tab.terminals ?? []).some((pane) => pane.terminal === terminal)))?.name;
 }
 
 const readInput = (input) => (!input || input === "-" ? readStdin() : readFile(input, "utf8"));
@@ -76,8 +88,12 @@ try {
       if (values.plan !== undefined) fields.plan = (await readInput(values.plan)).trim();
       if (values.pr !== undefined) fields.pr = values.pr;
       if (values.note !== undefined) fields.note = values.note;
-      if (process.env.HC_TERMINAL_ID) fields.terminal = process.env.HC_TERMINAL_ID;
       if (!values.stage && !Object.keys(fields).length) throw new Error(usage);
+      const goal = parseBoard(await readOptional(path)).goals.find((g) => g.id === id);
+      if (!goal) throw new Error(`${id}: 없는 목표입니다`);
+      if (!goal.space || reporterSpace() !== goal.space) {
+        throw new Error(`${id}: 이 목표의 워커 스페이스(${goal.space ?? "승인 전"})에서만 보고할 수 있습니다`);
+      }
       const board = await update(path, (board) => move(board, id, values.stage ?? null, "worker", fields, now));
       console.log(JSON.stringify({ id, stage: board.goals.find((g) => g.id === id).stage }));
     }
