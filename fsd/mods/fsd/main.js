@@ -2,26 +2,37 @@
 // 대기열에 넣고, 자리가 나면 목표마다 worktree와 스페이스를 만들어 Claude Code 워커를 띄운다. 사람은 계획 없이
 // 들어온 목표의 계획과 머지만 승인하고, 채팅 바 하나로 요청·명령하며, 언제든 개입해 넘겨받는다.
 
-import { View, div, svg } from "gpui-kit";
+import { PathBuilder, View, div, image, svg } from "gpui-kit";
 import { Button, Input, InputState, Link, TextView, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
-import { agents, appHome, checking, closeOverlay, exec, focused, hc, home, knownAgents, layout, layouts, nextCommand, notify, props, readTextFile, run, setShared, shared, spaces, theme, writeTextFile } from "herdr";
+import { agents, appHome, checking, closeOverlay, exec, focused, hc, home, knownAgents, layout, layouts, nextCommand, notify, props, readTextFile, run, setShared, settings, shared, spaces, theme, writeTextFile } from "herdr";
 import {
-  ACTIVE, ACTIVITIES, AGENT, HOME_SPACE, MAX_DRIVING, ORCHESTRATOR_TAB, RISKS, SCAN, STAGES, allowedRepo, configPath, goalsPath, move,
-  nextToStart, orchestratorTask, parseBoard, parseChat, parseRoots, planMarkdown, startStage, workerSettings, workerTask,
+  ACTIVE, ACTIVITIES, AGENT, HOME_SPACE, MAX_DRIVING, ORCHESTRATOR, ORCHESTRATOR_TAB, RISKS, SCAN, STAGES, allowedRepo, configPath, goalsPath, move,
+  nextToStart, orchestratorTask, parseBoard, parseChat, parseOrchestrator, parseRoots, planMarkdown, startStage, workerSettings, workerTask,
 } from "./model.mjs";
+import { BOTTOM, HUB_R, TOP, layoutGraph, link } from "./graph.mjs";
+import { demoBoard } from "./demo.mjs";
 import { referenceSite } from "./reference.mjs";
 
 const PANEL = "fsd";
-// 감독 모드: 상태 바(bar), 감독 큐(queue), 워커 화면 머리(view)와 agent 블록만 있는 레이아웃.
+// 감독 모드: 상태 바(bar), 노드 그래프(graph), 그 위에 떠 있는 채팅바(chat)인 레이아웃.
+// queue·view는 워커 화면을 옆에 두는 레이아웃(fsd-view 블록)이 쓴다. 감독 모드에 fsd-view가 없으면 터미널을 겹쳐 띄운다.
 const COCKPIT = "fsd";
 const VIEW = "fsd-view";
-const ROLES = ["panel", "status", "bar", "queue", "view"];
+const ROLES = ["panel", "status", "bar", "queue", "view", "graph", "chat"];
 // 대기열에서 목표를 시작하는 칸. 레이아웃마다 하나씩 늘 보이는 칸만 돌린다(감독 모드는 bar, 다른 레이아웃은 status, 탭은 tab).
 const DISPATCHERS = ["bar", "status", "tab"];
 const APPROVE = "계획 승인. 구현을 진행하세요.";
 const ICONS = "mods/workspace-chrome/";
 const LEGS = ["계획", "구현", "PR"];
 const LEG = { planning: 0, plan_ready: 0, building: 1, pr_ready: 2, done: 3 };
+// 그래프에서 연 상세: 목표 id, 또는 대기열·이전 제안·기록 목록(LIST). 상태 바와 그래프가 같이 본다.
+const SELECTED = "fsd.selected";
+const LIST = "@list";
+// 노드 그래프의 색. 감독 모드 레이아웃은 다크 테마로 고정한다.
+const HUE = { hub: "#f7c14a", thinking: "#a48bff", acting: "#45c4ff", needs: "#ff5d73", queued: "#8b919c", idle: "#8b919c" };
+const STATE = { thinking: "생각 중", acting: "조작 중", needs: "사람 필요", queued: "대기열", idle: "멈춤" };
+const NEEDS = { plan_ready: "계획 승인을 기다립니다", pr_ready: "PR 머지를 기다립니다" };
+const DASH = { thinking: [7, 6], acting: [7, 6], queued: [3, 6], idle: [3, 6] };
 const DRAFTS = {
   reject: ["거절 사유 (오케스트레이터가 다음 스캔에 반영합니다)", "거절"],
   revise: ["계획을 어떻게 고칠까요?", "수정 요청 보내기"],
@@ -45,6 +56,16 @@ const orchestratorOf = (list) => list.find((a) => a.space_name === HOME_SPACE &&
 const stable = ({ note: _n, activity: _a, tool: _t, ...rest }) => JSON.stringify(rest);
 const sameCard = (a, b) => stable(a) === stable(b);
 const message = (error) => String(error?.message ?? error);
+// 워커 훅이 남긴 활동으로 노드 상태를 정한다. 훅 기록이 없으면 Herdr가 보는 에이전트 상태로 짐작한다.
+const stateOf = (goal, agent) => (goal.activity === "acting" ? "acting"
+  : goal.activity === "thinking" || (!goal.activity && agent?.status === "working") ? "thinking" : "idle");
+// 그래프 위에 그리는 곡선 하나. 좌표는 그래프 블록 안의 px.
+function curve(from, control, to, color, dash) {
+  let path = PathBuilder.stroke(2);
+  if (dash) path = path.dash_array(dash);
+  path = path.move_to(from.x, from.y).curve_to(to.x, to.y, control.x, control.y);
+  return window.paint_path(path.build(), color).absolute().top(0).left(0).size_full();
+}
 
 function ago(iso) {
   const minutes = Math.max(0, Math.floor((Date.now() - Date.parse(iso)) / 60000));
@@ -127,17 +148,25 @@ function referenceLink(t, item, key) {
 export default class Fsd extends View {
   init(_props, cx) {
     this.role = ROLES.includes(props()?.role) ? props().role : props()?.overlay ? "launch" : "tab";
+    this.demo = Boolean(props()?.demo);
+    this.face = ORCHESTRATOR;
+    this.size = null;
     this.raw = undefined;
     this.board = null;
     this.error = null;
     this.loading = false;
     this.busy = null;
     this.draft = null;
-    this.request = InputState.new({ placeholder: "할 일을 말하거나 명령하세요: /scan /look /stop /pause /approve /merged" });
+    this.request = InputState.new({ placeholder: "할 일을 말하거나 / 로 명령하세요: /scan /look /stop /pause /approve /merged" });
     this.request.on("change", (_e, cx) => cx.notify());
     this.request.on("submit", (_e, cx) => this.chat(cx));
     if (checking()) return;
     if (this.role === "launch") return this.launch();
+    if (this.demo) {
+      this.board = demoBoard();
+      cx.spawn(async (cx) => { this.face = await this.readFace(); cx.notify(); });
+      return;
+    }
     if (this.role === "status") cx.spawn(async () => {
       for (;;) if (await nextCommand() === "toggle") this.toggle();
     });
@@ -205,6 +234,11 @@ export default class Fsd extends View {
           this.error = null;
           cx.notify();
         }
+        const face = await this.readFace();
+        if (JSON.stringify(face) !== JSON.stringify(this.face)) {
+          this.face = face;
+          cx.notify();
+        }
         if (this.role === "queue") this.syncView();
         this.dispatch();
       } catch (error) {
@@ -214,6 +248,18 @@ export default class Fsd extends View {
         this.loading = false;
       }
     });
+  }
+
+  // 그래프 가운데의 이름과 그림. 설정이 잘못됐으면 기본값을 쓰고 화면에 알린다.
+  async readFace() {
+    try {
+      const face = parseOrchestrator(await readTextFile(configPath(appHome())));
+      this.faceError = null;
+      return face;
+    } catch (error) {
+      this.faceError = message(error);
+      return ORCHESTRATOR;
+    }
   }
 
   // 보드를 읽은 그대로일 때만 쓴다(CAS). 그사이 바뀌었으면 실패하고, 새 내용을 보고 다시 한다.
@@ -351,6 +397,7 @@ export default class Fsd extends View {
   }
 
   talk(cx, text) {
+    if (this.demo) return notify({ title: "FSD 데모", body: "데모 화면은 오케스트레이터에게 보내지 않습니다.", level: "info" });
     cx.spawn(async (cx) => {
       try {
         await this.say(text);
@@ -378,6 +425,10 @@ export default class Fsd extends View {
 
   // 채팅 바: /로 시작하면 바로 실행하고, 그 밖의 말은 오케스트레이터에게 보낸다.
   chat(cx) {
+    if (this.demo) {
+      this.request.set_value("");
+      return this.talk(cx, "");
+    }
     let input;
     try {
       input = parseChat(this.request.value());
@@ -541,36 +592,208 @@ export default class Fsd extends View {
     return row.child(div().flex_1()).child(icon("chevron-right", t.muted));
   }
 
-  // 감독 모드의 상태 바. 평소엔 조용하고, 사람이 필요할 때만 경고색으로 무엇을 볼지 알린다.
+  // 감독 모드의 상태 바: 오케스트레이터와 상태별 개수. 사람 필요를 누르면 가장 오래 기다린 목표를 연다.
   // 창을 끄는 영역(window_drag) 위에 있으니 버튼은 누름을 막아 창이 끌려가지 않게 한다.
   renderBar(t, groups) {
     const stop = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
-    const driving = groups.needs.length + groups.driving.length;
-    let state;
-    if (groups.needs.length) {
-      const [goal, agent] = groups.needs[0];
-      state = stop(actionStyle(Button.new("bar-needs").flex_none().h(30).px(12).gap(8).items_center().rounded(15)
-        .bg(wash(t.blocked, 0.14)), t).text_size(12).text_color(t.blocked)
-        .child(agentIcon(t, "blocked"))
-        .child(div().font_semibold().child(`개입 필요 ${groups.needs.length}`))
-        .child(line(`${goal.title} · ${STAGES[goal.stage]}`).max_w(420))
-        .disabled(!agent).on_click(() => this.look(agent)));
-    } else {
-      state = h_flex().flex_none().gap(8).items_center().text_size(12).text_color(t.muted)
-        .child(driving ? agentIcon(t, "working") : dot(t.muted, 8))
-        .child(driving ? `주행 중 ${driving} · 지금은 개입할 일이 없습니다`
-          : groups.queued.length ? `대기열 ${groups.queued.length}` : "대기 중 · 할 일을 말하거나 /scan 하세요");
-    }
-    const note = this.board?.orchestrator?.note;
-    return h_flex().size_full().min_w(0).pl(84).pr(10).gap(14).items_center().text_color(t.foreground)
-      .child(h_flex().flex_none().gap(7).items_center().child(div().font_semibold().text_size(14).child("FSD"))
-        .child(label(t, this.board?.paused ? "일시정지" : "자율 주행").text_color(this.board?.paused ? t.blocked : t.muted)))
-      .child(state)
-      .child(line(note ? `오케스트레이터 · ${note}` : "").flex_1().text_size(12).text_color(t.muted))
-      .child(label(t, `주행 ${driving}/${MAX_DRIVING} · 대기 ${groups.queued.length}`).flex_none())
+    const states = groups.driving.map(([goal, agent]) => stateOf(goal, agent));
+    const count = (state) => states.filter((s) => s === state).length;
+    const paused = Boolean(this.board?.paused);
+    const tone = paused ? t.blocked : HUE.hub;
+    const stat = (id, title, n, color, action) => stop(Button.new(id).flex_none().h(28).px(10).gap(6).items_center().rounded(8)
+      .bg(wash(color, n ? 0.14 : 0.05)).border_1().border_color(wash(color, n ? 0.5 : 0.15))
+      .text_size(12).font_medium().text_color(n ? color : t.muted)
+      .child(title).child(div().font_bold().text_size(14).child(String(n)))
+      .disabled(!n || !action).on_click(() => action?.()));
+    const [oldest] = groups.needs[0] ?? [];
+    return h_flex().size_full().min_w(0).pl(84).pr(10).gap(8).items_center().text_color(t.foreground)
+      .child(div().flex_none().mr(4).font_bold().text_size(15).child("FSD"))
+      .child(h_flex().flex_none().h(28).px(11).gap(7).items_center().rounded(14).bg(wash(tone, 0.14))
+        .text_size(12).font_semibold().text_color(tone)
+        .child(dot(tone, 8).loop("opacity", { from: 0.45, to: 1, period: 1600 }))
+        .child(`${this.face.name} ${paused ? "일시정지" : "자율 주행 중"}`))
+      .child(stat("bar-needs", "사람 필요", groups.needs.length, HUE.needs, oldest && (() => this.select(oldest.id))))
+      .child(stat("bar-acting", "조작 중", count("acting"), HUE.acting))
+      .child(stat("bar-thinking", "생각 중", count("thinking"), HUE.thinking))
+      .child(stat("bar-queued", "대기열", groups.queued.length, HUE.queued, () => this.select(LIST)))
+      .child(div().flex_1())
       .child(stop(button(t, "bar-scan", "스캔", (_e, cx) => this.talk(cx, SCAN)).child(icon("search", t.accent))
         .tooltip("오케스트레이터가 Jira·Slack에서 나에게 온 해야 할 일을 찾아 바로 시작합니다")))
       .child(stop(button(t, "bar-back", "작업 화면으로", () => this.back()).child(icon("chevron-right", t.accent))));
+  }
+
+  select(id) { setShared(SELECTED, id ?? null); }
+
+  lookOrchestrator() {
+    if (this.demo) return;
+    const agent = orchestratorOf(agents());
+    if (agent) return this.look(agent);
+    notify({ title: "FSD", body: "오케스트레이터가 아직 없습니다. 채팅에 할 일을 적거나 /scan하면 뜹니다.", level: "info" });
+  }
+
+  // 노드를 누르면: 일하는 워커는 터미널을 겹쳐 띄우고, 사람이 필요하거나 아직 워커가 없는 목표는 상세 카드를 연다.
+  open(item) {
+    if (item.state !== "needs" && item.agent) return this.look(item.agent);
+    this.select(item.goal.id);
+  }
+
+  renderNode(t, item, box) {
+    const { goal, agent, state } = item;
+    const color = HUE[state];
+    const glyph = state === "acting" ? icon("terminal", color)
+      : state === "thinking" ? icon("spinner", color).spin(1600)
+      : state === "needs" ? dot(color, 9).loop("opacity", { from: 0.35, to: 1, period: 1400 })
+      : icon("clock", color);
+    const detail = state === "needs" ? NEEDS[goal.stage] ?? "질문에 답해 주세요"
+      : goal.tool ?? goal.note ?? (state === "queued" ? "자리가 나면 시작합니다" : agent ? STAGES[goal.stage] : "워커를 찾는 중");
+    const node = Button.new(`node-${goal.id}`).absolute().left(box.x).top(box.y).w(box.w).h(box.h)
+      .h_flex().items_center().gap(12).px(14).rounded(12).bg(t.background)
+      .border_1().border_color(wash(color, state === "queued" || state === "idle" ? 0.4 : 0.7)).shadow_lg().cursor_pointer()
+      .child(tile(t, glyph, color).size(34))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(h_flex().min_w(0).gap(5).text_size(11)
+          .child(line(goal.repo.split("/").pop()).text_color(t.muted)).child(div().flex_none().text_color(t.muted).child("·"))
+          .child(div().flex_none().font_semibold().text_color(color).child(STATE[state])))
+        .child(line(goal.title).font_semibold().text_size(13))
+        .child(line(detail).text_size(11).text_color(state === "queued" || state === "idle" ? t.muted : color))
+        .child(line(`${STAGES[goal.stage]} · ${ago(goal.since)}`).text_size(10).text_color(t.muted)))
+      .on_click(() => this.open(item));
+    return state === "queued" ? node.border_dashed() : node;
+  }
+
+  renderHub(t, hub, orchestrator) {
+    const face = this.face;
+    const working = orchestrator?.status === "working";
+    const note = this.board?.orchestrator?.note
+      ?? (orchestrator ? (working ? "생각하는 중" : "말을 기다리는 중") : "대기 중 · 할 일을 말하거나 /scan 하세요");
+    const tone = working || this.demo ? HUE.thinking : orchestrator?.status === "blocked" ? HUE.needs : t.muted;
+    // 생각하는 동안 눌렸다 부푼다. 생각 그림이 따로 있으면 번갈아 보인다.
+    const art = div().relative().w(150).h(140)
+      .loop("height", { from: 128, to: 146, period: 1800 }).loop("width", { from: 158, to: 142, period: 1800 });
+    const body = image(face.image).absolute().left(0).top(0).size_full();
+    if ((working || this.demo) && face.thinking !== face.image) {
+      art.child(body.loop("opacity", { from: 1, to: 0, period: 5000 }))
+        .child(image(face.thinking).absolute().left(0).top(0).size_full().loop("opacity", { from: 0, to: 1, period: 5000 }));
+    } else art.child(body);
+    return [
+      div().absolute().left(hub.x - 170).top(hub.y - 170).size(340).rounded_full().border_1().border_color(wash(HUE.hub, 0.1)),
+      div().absolute().left(hub.x - HUB_R).top(hub.y - HUB_R).size(2 * HUB_R).rounded_full()
+        .bg(wash(HUE.hub, 0.07)).border_1().border_color(wash(HUE.hub, 0.55)),
+      Button.new("hub").absolute().left(hub.x - HUB_R).top(hub.y - HUB_R).size(2 * HUB_R).rounded_full()
+        .v_flex().items_center().justify_end().pb(20).cursor_pointer().child(art)
+        .tooltip(orchestrator ? "오케스트레이터 터미널 보기" : "채팅에 할 일을 적으면 오케스트레이터가 뜹니다")
+        .on_click(() => this.lookOrchestrator()),
+      h_flex().absolute().left(hub.x - 160).top(hub.y + HUB_R + 12).w(320).justify_center().items_end().gap(6)
+        .child(div().font_bold().text_size(17).text_color(HUE.hub).child(face.name))
+        .child(label(t, "오케스트레이터")),
+      h_flex().absolute().left(hub.x - 210).top(hub.y + HUB_R + 42).w(420).justify_center()
+        .child(h_flex().min_w(0).h(26).px(12).gap(7).items_center().rounded(13).bg(wash(tone, 0.16)).text_size(12)
+          .text_color(tone === t.muted ? t.foreground : tone).child(dot(tone, 6)).child(line(note))),
+    ];
+  }
+
+  // 그래프에서 연 상세: 목표 하나의 카드(계획 승인·수정 요청·완료·개입), 또는 대기열·이전 제안·기록 목록.
+  renderDetail(t, groups, list) {
+    const selected = shared(SELECTED);
+    if (!selected) return null;
+    const body = v_flex().gap(14).p(12);
+    let title;
+    if (selected === LIST) {
+      title = "대기열 · 이전 제안 · 기록";
+      const newest = (a, b) => Date.parse(b.since) - Date.parse(a.since);
+      if (groups.queued.length) body.child(this.group(t, "대기열", "layers", t.accent, groups.queued.map((goal) => this.renderQueued(t, goal))));
+      if (groups.proposed.length) body.child(this.group(t, "이전 제안", "archive", t.muted,
+        [...groups.proposed].sort(newest).map((goal) => this.renderQueued(t, goal))));
+      if (groups.log.length) body.child(this.group(t, "기록", "archive", t.muted,
+        [...groups.log].sort(newest).slice(0, 10).map((goal) => this.renderLog(t, goal))));
+      if (!groups.queued.length && !groups.proposed.length && !groups.log.length) body.child(label(t, "비어 있습니다"));
+    } else {
+      const goal = this.board?.goals.find((g) => g.id === selected);
+      if (!goal) return null;
+      title = goal.id;
+      body.child(ACTIVE.includes(goal.stage) ? this.renderDrive(t, goal, agentOf(goal, list))
+        : goal.stage === "queued" || goal.stage === "proposed" ? this.renderQueued(t, goal) : this.renderLog(t, goal));
+    }
+    return v_flex().absolute().right(16).top(12).bottom(BOTTOM - 8).w(440).rounded(12).bg(t.background)
+      .border_1().border_color(t.border).shadow_lg().overflow_hidden()
+      .child(h_flex().flex_none().h(40).px(12).gap(8).items_center().border_b(1).border_color(t.border)
+        .child(line(title).flex_1().font_semibold().text_size(13))
+        .child(Button.new("detail-close").size(24).h_flex().items_center().justify_center().rounded(6).cursor_pointer()
+          .child(icon("x", t.muted)).accessibility_label("닫기").on_click(() => this.select(null))))
+      .child(div().id("fsd-detail").flex_1().min_h(0).overflow_y_scrollbar().child(body));
+  }
+
+  // 노드 그래프: 가운데 오케스트레이터, 좌우에 사람 필요·주행 중·대기열 목표, 상태마다 다른 색의 선.
+  renderGraph(t, groups, list) {
+    const root = div().id("fsd-graph").relative().size_full().overflow_hidden().text_color(t.foreground).text_size(13)
+      .on_size_change((raw, cx) => {
+        // 크기는 확대 전 단위로 오고, 자리(left·top)와 곡선은 확대된 단위로 그려진다.
+        const zoom = Number(settings()?.zoom) || 1;
+        const size = { width: raw.width / zoom, height: raw.height / zoom };
+        if (this.size?.width === size.width && this.size?.height === size.height) return;
+        this.size = size;
+        cx.notify();
+      });
+    if (!this.size) return root;
+    const items = [
+      ...groups.needs.map(([goal, agent]) => ({ goal, agent, state: "needs" })),
+      ...groups.driving.map(([goal, agent]) => ({ goal, agent, state: stateOf(goal, agent) })),
+      ...groups.queued.map((goal) => ({ goal, state: "queued" })),
+    ];
+    const { hub, cards, overflow } = layoutGraph(this.size, items.length);
+    const lines = [];
+    const ends = [];
+    cards.forEach((box, i) => {
+      const { from, control, to } = link(hub, box);
+      const state = items[i].state;
+      const stroke = curve(from, control, to, wash(HUE[state], state === "queued" || state === "idle" ? 0.55 : 0.9), DASH[state]);
+      lines.push(state === "thinking" || state === "needs" ? stroke.loop("opacity", { from: 0.45, to: 1, period: 1600 }) : stroke);
+      ends.push(dot(HUE[state], 8).absolute().left(to.x - 4).top(to.y - 4));
+    });
+    // 채팅바에서 오케스트레이터로 들어가는 말의 길.
+    const y1 = hub.y + HUB_R + 76;
+    const y2 = this.size.height - 72;
+    if (y2 - y1 > 24) {
+      lines.push(curve({ x: hub.x, y: y1 }, { x: hub.x, y: (y1 + y2) / 2 }, { x: hub.x, y: y2 }, wash(HUE.hub, 0.75), [6, 6]));
+      ends.push(div().absolute().left(hub.x + 10).top((y1 + y2) / 2 - 8).text_size(11).font_semibold().text_color(HUE.hub).child("요청·명령"));
+    }
+    const legend = h_flex().absolute().left(24).top(18).gap(16).text_size(11).text_color(t.muted)
+      .children(["thinking", "acting", "needs", "queued"].map((state) => h_flex().gap(6).items_center()
+        .child(div().w(16).h(2).rounded(1).bg(HUE[state])).child(STATE[state])));
+    const hint = div().absolute().right(24).top(18).text_size(11).text_color(t.muted).child("노드를 누르면 그 에이전트의 터미널이 겹쳐 뜹니다");
+    root.children(lines).children(ends).children(this.renderHub(t, hub, orchestratorOf(list)))
+      .children(cards.map((box, i) => this.renderNode(t, items[i], box)))
+      .children(cards.flatMap((box, i) => (items[i].agent && items[i].state !== "needs"
+        ? [Button.new(`more-${items[i].goal.id}`).absolute().left(box.x + box.w - 30).top(box.y + 8).size(22).h_flex()
+          .items_center().justify_center().rounded(6).cursor_pointer().child(icon("panel-right", t.muted))
+          .tooltip("상세 보기").on_click(() => this.select(items[i].goal.id))]
+        : [])))
+      .child(legend).child(hint);
+    const rest = [overflow ? `대기 +${overflow}` : "", groups.proposed.length ? `이전 제안 ${groups.proposed.length}` : "",
+      groups.log.length ? `기록 ${groups.log.length}` : ""].filter(Boolean);
+    if (rest.length) {
+      root.child(Button.new("graph-list").absolute().left(20).bottom(24).h(30).px(12).gap(7).h_flex().items_center().rounded(8)
+        .bg(t.background).border_1().border_color(t.border).cursor_pointer().text_size(12).text_color(t.muted)
+        .child(icon("archive", t.muted)).child(rest.join(" · ")).on_click(() => this.select(LIST)));
+    }
+    const problem = this.error ? `FSD 보드를 읽을 수 없습니다: ${this.error}` : this.faceError;
+    if (problem) {
+      root.child(div().absolute().left(Math.max(16, hub.x - 280)).top(TOP - 10).w(560).p(10).rounded(8)
+        .bg(t.background).border_1().border_color(t.blocked).text_size(12).text_color(t.blocked).child(paragraph(problem)));
+    }
+    const detail = this.renderDetail(t, groups, list);
+    return detail ? root.child(detail) : root;
+  }
+
+  // 그래프 위에 떠 있는 채팅바. 틀(배경·테두리·그림자)은 Herdr가 그린다.
+  renderChat(t) {
+    const ready = Boolean(this.request.value().trim());
+    return h_flex().w(720).h(46).pl(6).pr(2).gap(10).items_center().text_color(t.foreground)
+      .child(div().size(34).flex_none().rounded(9).bg(wash(HUE.hub, 0.14)).overflow_hidden().child(image(this.face.image).size_full()))
+      .child(Input.new(this.request).flex_1().min_w(0).h(34).px(6).text_size(13).border_0())
+      .child(Button.new("chat-send").size(34).flex_none().h_flex().items_center().justify_center().rounded(10).cursor_pointer()
+        .bg(ready ? HUE.hub : wash(HUE.hub, 0.3)).text_color("#1b1d22").font_bold().text_size(16).child("↑")
+        .accessibility_label("보내기").disabled(!ready).on_click((_e, cx) => this.chat(cx)));
   }
 
   // 워커 화면 위의 한 줄: 지금 어느 목표의 워커를 보고 있는지.
@@ -608,6 +831,8 @@ export default class Fsd extends View {
     if (this.role === "status") return this.renderStrip(t, groups);
     if (this.role === "bar") return this.renderBar(t, groups);
     if (this.role === "view") return this.renderView(t, [...groups.needs, ...groups.driving]);
+    if (this.role === "graph") return this.renderGraph(t, groups, list);
+    if (this.role === "chat") return this.renderChat(t);
 
     const driving = groups.needs.length + groups.driving.length;
     const header = h_flex().flex_none().px(14).h(48).gap(8).items_center().border_b(1).border_color(t.border)

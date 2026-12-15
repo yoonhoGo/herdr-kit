@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   ACTIVE, MAX_DRIVING, STAGES, allowedRepo, enqueue, hookFields, move, nextToStart, orchestratorNote, orchestratorTask, parseJira, planMarkdown, startStage,
-  parseBoard, parseChat, parseRoots, workerSettings, workerTask,
+  parseBoard, parseChat, parseOrchestrator, parseRoots, workerSettings, workerTask,
 } from "./mods/fsd/model.mjs";
 import { referenceSite } from "./mods/fsd/reference.mjs";
+import { BOTTOM, HUB_R, TOP, layoutGraph, link } from "./mods/fsd/graph.mjs";
+import { demoBoard } from "./mods/fsd/demo.mjs";
 
 const roots = parseRoots(null, "/Users/me");
 assert.deepEqual(roots, ["/Users/me/workspace"]);
@@ -202,5 +204,37 @@ assert.ok(!direct.includes("--stage plan_ready"));
 assert.ok(orchestratorTask("/h/GUIDE.md", "로그인 오류 고쳐줘").endsWith("\n\n로그인 오류 고쳐줘"));
 const guide = readFileSync(new URL("./mods/fsd/GUIDE.md", import.meta.url), "utf8");
 for (const part of ["머지하지 않는다", "계획을 승인하지 않는다", "신뢰할 수 없는 자료", "add -", "note"]) assert.ok(guide.includes(part), part);
+
+// 노드 그래프: 여러 창 크기에서 노드끼리, 노드와 가운데 고리가 겹치지 않고, 범례 줄과 채팅바 자리를 비운다.
+for (const size of [{ width: 1280, height: 752 }, { width: 960, height: 620 }, { width: 1720, height: 1050 }, { width: 900, height: 420 }]) {
+  for (let count = 0; count <= 8; count++) {
+    const { hub, cards, overflow } = layoutGraph(size, count);
+    assert.equal(cards.length + overflow, count);
+    const at = `${size.width}x${size.height} ${count}개`;
+    cards.forEach((a, i) => {
+      assert.ok(a.x >= 0 && a.x + a.w <= size.width && a.y >= TOP && a.y + a.h <= size.height - BOTTOM, `화면 밖: ${at}`);
+      const nearX = Math.max(a.x, Math.min(hub.x, a.x + a.w));
+      const nearY = Math.max(a.y, Math.min(hub.y, a.y + a.h));
+      assert.ok(Math.hypot(hub.x - nearX, hub.y - nearY) > HUB_R + 40, `고리와 겹침: ${at}`);
+      for (const b of cards.slice(i + 1)) {
+        assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `노드끼리 겹침: ${at}`);
+      }
+      const { from, to } = link(hub, a);
+      assert.ok(Math.abs(Math.hypot(to.x - hub.x, to.y - hub.y) - HUB_R) < 0.01);
+      assert.equal(from.x, a.side === "left" ? a.x + a.w : a.x);
+    });
+  }
+}
+assert.equal(layoutGraph({ width: 1280, height: 752 }, 8).overflow, 2);
+
+// 오케스트레이터의 이름과 그림은 Herdr 홈 설정에서 읽고, 없으면 중립 기본값. 홈 밖이나 그림 아닌 경로는 거절한다.
+assert.deepEqual(parseOrchestrator(null).name, "오케스트레이터");
+assert.deepEqual(parseOrchestrator('{"orchestrator":{"name":"봇","image":"data/fsd/bot.png"}}'),
+  { name: "봇", image: "data/fsd/bot.png", thinking: "data/fsd/bot.png" });
+for (const bad of ["/etc/bot.png", "data/../../bot.png", "data/fsd/bot.txt"]) {
+  assert.throws(() => parseOrchestrator(JSON.stringify({ orchestrator: { image: bad } })), /orchestrator\.image/, bad);
+}
+// 데모 보드도 보드 규칙을 지킨다(스크린샷이 실제와 같은 길로 그려지게).
+assert.equal(parseBoard(JSON.stringify(demoBoard(0))).goals.length, 6);
 
 console.log("check ok");

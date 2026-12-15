@@ -3,6 +3,7 @@
   "type": "column",
   "titlebar": "none",
   "traffic_lights": [14, 17],
+  "theme": "graphite",
   "background": "canvas",
   "terminal_padding": [14, 12],
   "movable": false,
@@ -17,36 +18,12 @@
       "content": { "mod": "fsd", "props": { "role": "bar" } }
     },
     {
-      "id": "fsd-body",
-      "type": "row",
-      "padding": 8,
-      "gap": 8,
-      "divider": { "width": 1, "color": "#00000000", "hover": "accent" },
-      "children": [
-        {
-          "id": "fsd-queue",
-          "type": "block",
-          "size": { "weight": 0.8 },
-          "min": 380,
-          "background": "background",
-          "border": { "width": 1, "color": "border" },
-          "radius": 10,
-          "content": { "mod": "fsd", "props": { "role": "queue" } }
-        },
-        {
-          "id": "fsd-view",
-          "type": "column",
-          "size": { "weight": 1.2 },
-          "min": 420,
-          "background": "background",
-          "border": { "width": 1, "color": "border" },
-          "radius": 10,
-          "resizable": false,
-          "children": [
-            { "id": "fsd-view-head", "type": "block", "size": { "px": 40 }, "content": { "mod": "fsd", "props": { "role": "view" } } },
-            { "id": "fsd-live", "type": "block", "content": { "agent": "focused" } }
-          ]
-        }
+      "id": "fsd-graph",
+      "type": "block",
+      "background": "background",
+      "content": { "mod": "fsd", "props": { "role": "graph" } },
+      "floating": [
+        { "id": "fsd-chat", "edge": "bottom", "align": "center", "content": { "mod": "fsd", "props": { "role": "chat" } } }
       ]
     }
   ]
