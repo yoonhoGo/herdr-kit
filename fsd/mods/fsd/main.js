@@ -56,6 +56,9 @@ const orchestratorOf = (list) => list.find((a) => a.space_name === HOME_SPACE &&
 const stable = ({ note: _n, activity: _a, tool: _t, ...rest }) => JSON.stringify(rest);
 const sameCard = (a, b) => stable(a) === stable(b);
 const message = (error) => String(error?.message ?? error);
+// 입력 칸은 감싸서 쓴다. 칸의 틀(글자 줄 바깥 여백)을 누르면 Herdr가 포커스를 준 직후 "빈 곳 누름"으로 보고 키보드를 놓는다.
+// 감싼 칸에서 누름을 멈춰 거기까지 가지 않게 한다(떠 있는 채팅바가 끌려가지도 않는다). Herdr의 changes mod와 같은 방법.
+const field = (id, control) => div().id(id).on_mouse_down("left", (_e, cx) => cx.stop_propagation()).child(control);
 // 워커 훅이 남긴 활동으로 노드 상태를 정한다. 훅 기록이 없으면 Herdr가 보는 에이전트 상태로 짐작한다.
 const stateOf = (goal, agent) => (goal.activity === "acting" ? "acting"
   : goal.activity === "thinking" || (!goal.activity && agent?.status === "working") ? "thinking" : "idle");
@@ -491,7 +494,7 @@ export default class Fsd extends View {
     const busy = Boolean(this.busy);
     return v_flex().gap(6)
       .child(label(t, placeholder))
-      .child(Textarea.new(this.draft.input).w_full().px(8).py(5).border_1().border_color(t.accent).rounded(6).text_color(t.foreground))
+      .child(field(`draft-${goal.id}`, Textarea.new(this.draft.input).w_full().px(8).py(5).border_1().border_color(t.accent).rounded(6).text_color(t.foreground)))
       .child(h_flex().justify_end().gap(6)
         .child(button(t, `cancel-${goal.id}`, "취소", (_e, cx) => { this.clearDraft(); cx.notify(); }).text_color(t.muted).disabled(busy))
         .child(primary(t, `submit-${goal.id}`, busy ? "보내는 중…" : title, (_e, cx) => this.submit(cx, goal))
@@ -790,7 +793,7 @@ export default class Fsd extends View {
     const ready = Boolean(this.request.value().trim());
     return h_flex().w(720).h(46).pl(6).pr(2).gap(10).items_center().text_color(t.foreground)
       .child(div().size(34).flex_none().rounded(9).bg(wash(HUE.hub, 0.14)).overflow_hidden().child(image(this.face.image).size_full()))
-      .child(Input.new(this.request).flex_1().min_w(0).h(34).px(6).text_size(13).border_0())
+      .child(field("chat-input", Input.new(this.request).h_full().px(6).text_size(13).border_0()).flex_1().min_w(0).h(34))
       .child(Button.new("chat-send").size(34).flex_none().h_flex().items_center().justify_center().rounded(10).cursor_pointer()
         .bg(ready ? HUE.hub : wash(HUE.hub, 0.3)).text_color("#1b1d22").font_bold().text_size(16).child("↑")
         .accessibility_label("보내기").disabled(!ready).on_click((_e, cx) => this.chat(cx)));
@@ -875,7 +878,7 @@ export default class Fsd extends View {
       groups.log.sort((a, b) => Date.parse(b.since) - Date.parse(a.since)).slice(0, 5).map((goal) => this.renderLog(t, goal))));
 
     const composer = div().flex_none().p(10).border_t(1).border_color(t.border).child(h_flex().w_full().max_w(760).mx_auto().gap(6).items_center()
-      .child(Input.new(this.request).flex_1().min_w(0).h(30).px(8).rounded(6).border_1().border_color(t.border).text_size(12))
+      .child(field("request-input", Input.new(this.request).h_full().px(8).rounded(6).border_1().border_color(t.border).text_size(12)).flex_1().min_w(0).h(30))
       .child(primary(t, "request-fsd", "보내기", (_e, cx) => this.chat(cx)).disabled(!this.request.value().trim())));
     return v_flex().size_full().min_w(0).text_color(t.foreground).text_size(13)
       .children(this.role === "queue" ? [] : [header])
