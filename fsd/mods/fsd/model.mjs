@@ -29,7 +29,7 @@ export const goalsPath = (home) => `${home}/data/fsd/goals.json`;
 export const configPath = (home) => `${home}/data/fsd/config.json`;
 
 const ID = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
-const isHttp = (url) => typeof url === "string" && url.length <= 2000 && /^https?:\/\/[^\s/?#]+\S*$/i.test(url);
+const isHttp = (url) => typeof url === "string" && url.length <= 2000 && /^https?:\/\/[^\s/?#\\]+[^\s\\]*$/i.test(url);
 function text(value, name, max) {
   if (typeof value !== "string" || !value.trim()) throw new Error(`${name}: 비어 있지 않은 문자열이어야 합니다`);
   if (value.length > max) throw new Error(`${name}: ${max}자를 넘을 수 없습니다`);

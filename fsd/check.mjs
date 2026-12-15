@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { allowedRepo, move, parseBoard, parseRoots, propose, scanTask, workerTask } from "./mods/fsd/model.mjs";
+import { referenceSite } from "./mods/fsd/reference.mjs";
 
 const roots = parseRoots(null, "/Users/me");
 assert.deepEqual(roots, ["/Users/me/workspace"]);
@@ -25,6 +26,10 @@ board = propose(board, { ...card, why: "QA와 CS 재현" }, roots, "t1");
 assert.deepEqual([board.goals.length, board.goals[0].why, board.goals[0].since], [1, "QA와 CS 재현", "t0"]);
 assert.throws(() => propose(board, { ...card, id: "other" }, roots, "t1"), /이미 ab-42/);
 assert.throws(() => propose(board, { ...card, id: "x", sources: [{ ...jira, url: "javascript:alert(1)" }] }, roots, "t1"), /http/);
+// 브라우저는 \를 /로 읽는다: 화면엔 github.com, 열리는 곳은 evil.example이 되지 않게 막는다.
+const spoof = "https://evil.example\\@github.com/org/app/pull/1";
+assert.throws(() => propose(board, { ...card, id: "x", sources: [{ ...jira, url: spoof }] }, roots, "t1"), /http/);
+assert.equal(referenceSite(spoof).host, new URL(spoof).hostname);
 assert.throws(() => propose(board, { ...card, id: "x", sources: [], repo: "/tmp/app" }, roots, "t1"), /repo/);
 assert.throws(() => propose(board, { ...card, id: "-x" }, roots, "t1"), /id/);
 assert.throws(() => propose(board, { ...card, id: "x", sources: [], acceptance: [] }, roots, "t1"), /acceptance/);

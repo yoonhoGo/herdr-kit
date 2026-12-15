@@ -2,7 +2,7 @@ const matches = (host, domain) => host === domain || host.endsWith(`.${domain}`)
 
 // Read only the URL authority and path. Agent-supplied labels do not identify the site.
 export function referenceSite(url) {
-  const [, authority = "", path = ""] = /^https?:\/\/([^/?#]+)([^?#]*)/i.exec(url) ?? [];
+  const [, authority = "", path = ""] = /^https?:\/\/([^/?#\\]+)([^?#]*)/i.exec(url) ?? [];
   const address = authority.slice(authority.lastIndexOf("@") + 1);
   const host = (address.startsWith("[") ? address.slice(0, address.indexOf("]") + 1) : address.split(":", 1)[0])
     .toLowerCase().replace(/\.$/, "");
