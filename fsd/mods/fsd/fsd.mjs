@@ -4,9 +4,9 @@ import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { configPath, goalsPath, move, parseBoard, parseRoots, propose } from "./model.mjs";
+import { ACTIVE, HOME_SPACE, configPath, enqueue, goalsPath, hookFields, move, orchestratorNote, parseBoard, parseRoots } from "./model.mjs";
 
-const usage = "node fsd.mjs propose [JSON_FILE|-] | list | show ID | report ID [--stage plan_ready|pr_ready] [--plan FILE|-] [--pr URL] [--note TEXT]";
+const usage = "node fsd.mjs add [JSON_FILE|-] | note TEXT | list | show ID | report ID [--stage plan_ready|pr_ready] [--plan FILE|-] [--pr URL] [--note TEXT] | hook ID";
 
 async function readOptional(path) {
   try { return await readFile(path, "utf8"); }
@@ -19,10 +19,11 @@ async function readStdin() {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-// 보고는 승인 때 만든 그 목표의 스페이스(FSD · <id>) 안 터미널에서만 받는다. 스캔 에이전트 같은 다른 터미널은
-// 계획이나 PR 링크를 올려 계획 게이트를 건너뛸 수 없다.
+// 부른 터미널이 든 스페이스. 목표를 넣는 add와 note는 오케스트레이터의 FSD 스페이스에서, 보고와 훅은 착수 때 만든
+// 그 목표의 스페이스(FSD · <id>)에서만 받는다. 워커는 목표를 만들 수 없고, 오케스트레이터나 다른 워커는 계획이나
+// PR 링크를 올려 게이트를 건너뛸 수 없다.
 // ponytail: 셸을 쓰는 로컬 에이전트는 goals.json을 직접 고칠 수 있다. 그 경계는 Claude Code의 권한 확인이다.
-function reporterSpace() {
+function callerSpace() {
   const terminal = process.env.HC_TERMINAL_ID;
   if (!terminal) throw new Error("워커의 Herdr 터미널에서 실행하세요(HC_TERMINAL_ID가 없습니다)");
   const state = JSON.parse(execFileSync("herdr-app", ["ls"], { encoding: "utf8", timeout: 5000 }));
@@ -64,8 +65,8 @@ try {
   if (values.help) {
     console.log(usage);
   } else {
-    const valid = !extra.length && (action === "report" || !reportFlags) && (action === "propose"
-      || (action === "list" && id === undefined) || ((action === "show" || action === "report") && id));
+    const valid = !extra.length && (action === "report" || !reportFlags) && (action === "add"
+      || (action === "list" && id === undefined) || (["note", "show", "report", "hook"].includes(action) && id));
     if (!valid) throw new Error(usage);
     const home = process.env.HERDR_APP_HOME || join(homedir(), ".config", "herdr-app");
     const path = goalsPath(home);
@@ -78,24 +79,33 @@ try {
       const goal = parseBoard(await readOptional(path)).goals.find((g) => g.id === id);
       if (!goal) throw new Error(`${id}: 없는 목표입니다`);
       console.log(JSON.stringify(goal, null, 2));
-    } else if (action === "propose") {
-      const input = JSON.parse(await readInput(id));
-      const roots = parseRoots(await readOptional(configPath(home)), homedir());
-      await update(path, (board) => propose(board, input, roots, now));
-      console.log(JSON.stringify({ id: input.id, stage: "proposed" }));
+    } else if (action === "add" || action === "note") {
+      if (callerSpace() !== HOME_SPACE) throw new Error(`${action}: ${HOME_SPACE} 스페이스의 오케스트레이터 터미널에서만 실행할 수 있습니다`);
+      if (action === "note") {
+        await update(path, (board) => orchestratorNote(board, id, now));
+      } else {
+        const input = JSON.parse(await readInput(id));
+        const roots = parseRoots(await readOptional(configPath(home)), homedir());
+        await update(path, (board) => enqueue(board, input, roots, now));
+        console.log(JSON.stringify({ id: input.id, stage: "queued" }));
+      }
     } else {
-      const fields = {};
+      // hook: 워커 Claude Code의 훅이 표준 입력으로 준 JSON. 출력하면 워커의 문맥에 섞이니 아무것도 찍지 않는다.
+      const fields = action === "hook" ? hookFields(JSON.parse(await readStdin())) : {};
       if (values.plan !== undefined) fields.plan = (await readInput(values.plan)).trim();
       if (values.pr !== undefined) fields.pr = values.pr;
       if (values.note !== undefined) fields.note = values.note;
       if (!values.stage && !Object.keys(fields).length) throw new Error(usage);
       const goal = parseBoard(await readOptional(path)).goals.find((g) => g.id === id);
       if (!goal) throw new Error(`${id}: 없는 목표입니다`);
-      if (!goal.space || reporterSpace() !== goal.space) {
-        throw new Error(`${id}: 이 목표의 워커 스페이스(${goal.space ?? "승인 전"})에서만 보고할 수 있습니다`);
+      // 끝났거나 개입한 목표의 워커를 사람이 이어서 써도 훅은 조용히 넘어간다.
+      if (action === "report" || ACTIVE.includes(goal.stage)) {
+        if (!goal.space || callerSpace() !== goal.space) {
+          throw new Error(`${id}: 이 목표의 워커 스페이스(${goal.space ?? "착수 전"})에서만 보고할 수 있습니다`);
+        }
+        const board = await update(path, (board) => move(board, id, values.stage ?? null, "worker", fields, now));
+        if (action === "report") console.log(JSON.stringify({ id, stage: board.goals.find((g) => g.id === id).stage }));
       }
-      const board = await update(path, (board) => move(board, id, values.stage ?? null, "worker", fields, now));
-      console.log(JSON.stringify({ id, stage: board.goals.find((g) => g.id === id).stage }));
     }
   }
 } catch (error) {
