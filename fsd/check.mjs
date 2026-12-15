@@ -130,8 +130,27 @@ assert.deepEqual(hookFields({ hook_event_name: "PostToolUse", tool_name: "Edit" 
 assert.deepEqual(hookFields({ hook_event_name: "Stop" }), { activity: "idle" });
 assert.deepEqual(hookFields({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: "/w/src/a.ts" } }), { activity: "acting", tool: "Edit: /w/src/a.ts" });
 assert.deepEqual(hookFields({ hook_event_name: "PreToolUse", tool_name: "TodoWrite", tool_input: {} }), { activity: "acting", tool: "TodoWrite" });
-assert.equal(hookFields({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "x".repeat(500) } }).tool.length, 120);
+assert.equal(hookFields({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "echo x ".repeat(100) } }).tool.length, 120);
 assert.throws(() => hookFields({ hook_event_name: "SessionStart" }), /모르는 훅/);
+// 화면과 goals.json에 남는 한 줄에서 비밀값은 가린다.
+const bash = (command) => hookFields({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }).tool;
+const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
+for (const [command, shown] of [
+  ['curl -H "Authorization: Bearer abc123" https://api.example.com/x', 'Bash: curl -H "Authorization: *** ***" https://api.example.com/x'],
+  ["export GH_TOKEN=ghp_shortvalue && npm test", "Bash: export GH_TOKEN=*** && npm test"],
+  ["mysql --password hunter2 -h db", "Bash: mysql --password *** -h db"],
+  ["git clone https://user:pw@github.com/org/app.git", "Bash: git clone https://***@github.com/org/app.git"],
+  ["curl https://api.example.com/v1?key=abc&sig=def", "Bash: curl https://api.example.com/v1?***"],
+  [`echo ${jwt}`, "Bash: echo ***"],
+  ["npm test -- --grep auth", "Bash: npm test -- --grep auth"],
+  ["git commit -m 'fix(auth): keep session'", "Bash: git commit -m 'fix(auth): keep session'"],
+]) assert.equal(bash(command), shown, command);
+assert.equal(hookFields({ hook_event_name: "PreToolUse", tool_name: "Edit", tool_input: { file_path: "/Users/me/.herdr/worktrees/herdr-kit/fsd-orchestrator/fsd/check.mjs" } }).tool,
+  "Edit: /Users/me/.herdr/worktrees/herdr-kit/fsd-orchestrator/fsd/check.mjs");
+// 한 줄이 아주 길어도 훅 제한 시간(5초) 안에 끝난다.
+const started = Date.now();
+bash("token-".repeat(200000) + "!");
+assert.ok(Date.now() - started < 500, "가리기가 입력 길이에 비해 너무 느립니다");
 const settings = JSON.parse(workerSettings("/h/mods/fsd/fsd.mjs", "ab-42"));
 assert.deepEqual(Object.keys(settings.hooks), ["UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"]);
 for (const [entry] of Object.values(settings.hooks)) assert.equal(entry.hooks[0].command, 'node "/h/mods/fsd/fsd.mjs" hook ab-42');

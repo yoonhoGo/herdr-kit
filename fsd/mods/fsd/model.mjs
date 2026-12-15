@@ -159,6 +159,19 @@ export function parseChat(input) {
   return { command, ...(id && { id }), ...(reason && { reason }) };
 }
 
+// goals.json에 남고 화면에 보이는 한 줄이라 비밀값처럼 보이는 것은 가린다:
+// URL의 사용자 정보와 쿼리, Bearer/Basic 뒤의 값, 이름에 token·secret·password·key·auth가 든 값, JWT와 긴 토큰 모양 문자열.
+// ponytail: 모양으로 고르는 휴리스틱이라 이름 없는 짧은 비밀값은 못 가린다. 더 막아야 하면 Bash는 프로그램 이름만 남긴다.
+const SECRET_NAME = String.raw`[\w-]{0,40}(?:token|secret|passw(?:or)?d|api[_-]?key|auth\w{0,20}|credential|cookie)[\w-]{0,40}`;
+export const redact = (line) => line
+  .replace(/(\w+:\/\/)[^\s/@]+@/g, "$1***@")
+  .replace(/(\w+:\/\/[^\s?#]+)\?[^\s#]*/g, "$1?***")
+  .replace(/\b(bearer|basic)\s+[^\s"']+/gi, "$1 ***")
+  .replace(new RegExp(`(${SECRET_NAME}["']?\\s*[:=]\\s*["']?)[^\\s"'&]+`, "gi"), "$1***")
+  .replace(new RegExp(`(--?${SECRET_NAME}\\s+["']?)[^\\s"'-][^\\s"']*`, "gi"), "$1***")
+  .replace(/\beyJ[\w-]+\.[\w-]+(?:\.[\w-]+)?/g, "***")
+  .replace(/[A-Za-z0-9_+=-]{32,}/g, "***");
+
 // 워커의 Claude Code 훅이 표준 입력으로 준 JSON에서 화면에 보일 활동과 마지막 도구 호출 한 줄을 뽑는다.
 export function hookFields(payload) {
   const event = payload?.hook_event_name;
@@ -168,7 +181,7 @@ export function hookFields(payload) {
   const input = payload.tool_input ?? {};
   const detail = String(input.command ?? input.file_path ?? input.pattern ?? input.url ?? input.description ?? "").trim().split("\n")[0];
   const name = String(payload.tool_name || "도구");
-  return { activity: "acting", tool: (detail ? `${name}: ${detail}` : name).slice(0, 120) };
+  return { activity: "acting", tool: (detail ? `${name}: ${redact(detail.slice(0, 300))}` : name).slice(0, 120) };
 }
 
 // 워커 Claude Code에 --settings로 주는 훅. 활동이 바뀔 때마다 fsd.mjs hook이 goals.json에 남긴다.
