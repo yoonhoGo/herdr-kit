@@ -7,7 +7,7 @@ import { Button, Input, InputState, Link, TextView, Textarea, TextareaState, h_f
 import { agents, appHome, checking, closeOverlay, exec, focused, hc, home, knownAgents, layout, layouts, nextCommand, notify, props, readTextFile, run, setShared, shared, spaces, theme, writeTextFile } from "herdr";
 import {
   ACTIVE, ACTIVITIES, AGENT, HOME_SPACE, MAX_DRIVING, ORCHESTRATOR_TAB, RISKS, SCAN, STAGES, allowedRepo, configPath, goalsPath, move,
-  nextToStart, orchestratorTask, parseBoard, parseChat, parseRoots, startStage, workerSettings, workerTask,
+  nextToStart, orchestratorTask, parseBoard, parseChat, parseRoots, planMarkdown, startStage, workerSettings, workerTask,
 } from "./model.mjs";
 import { referenceSite } from "./reference.mjs";
 
@@ -79,9 +79,9 @@ const label = (t, text) => div().text_size(11).font_semibold().text_color(t.mute
 const line = (text) => div().min_w(0).text_ellipsis().child(text);
 const paragraph = (text) => v_flex().min_w(0).children(text.split("\n").map((row) =>
   div().min_w(0).whitespace_normal().child(row || " ")));
-// ponytail: links in a plan do not open; the worker wrote them and a label can hide the host.
+// ponytail: links in a plan do not open; the worker wrote them and a label can hide the host. Images become links (planMarkdown).
 const planBox = (t, goal) => div().p(9).rounded(7).bg(wash(t.foreground, 0.045)).text_size(12)
-  .child(TextView.markdown(`plan-${goal.id}`, goal.plan).raw_html(false).selectable(true).on_link_click(() => {}));
+  .child(TextView.markdown(`plan-${goal.id}`, planMarkdown(goal.plan)).raw_html(false).selectable(true).on_link_click(() => {}));
 const actionStyle = (el, t) => el.cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected));
 const button = (t, id, title, action) => actionStyle(Button.new(id).flex_none().h(26).px(8).gap(5).rounded(6), t)
   .text_size(11).font_medium().text_color(t.accent).child(title).on_click(action);
