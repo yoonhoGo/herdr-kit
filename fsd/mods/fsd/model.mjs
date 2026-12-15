@@ -58,6 +58,25 @@ function text(value, name, max) {
 }
 
 // 목표가 고를 수 있는 저장소의 뿌리. config.json의 roots, 없으면 ~/workspace.
+// config.json의 orchestrator: 그래프 가운데에 보일 이름과 그림(Herdr 홈 기준 경로, thinking은 생각하는 동안 번갈아 보일 그림).
+// 없으면 중립 기본값. 회사 마스코트 같은 그림은 저장소가 아니라 Herdr 홈에 두고 여기서 가리킨다.
+export const ORCHESTRATOR = { name: "오케스트레이터", image: "mods/fsd/orchestrator.svg", thinking: "mods/fsd/orchestrator.svg" };
+export function parseOrchestrator(raw) {
+  const value = (raw ? JSON.parse(raw).orchestrator : undefined) ?? {};
+  const look = { ...ORCHESTRATOR };
+  if (value.name !== undefined) look.name = text(value.name, "config.json orchestrator.name", 20);
+  for (const key of ["image", "thinking"]) {
+    if (value[key] === undefined) continue;
+    const path = String(value[key]);
+    if (path.startsWith("/") || path.split("/").includes("..") || !/\.(png|jpe?g|gif|webp|svg)$/i.test(path)) {
+      throw new Error(`config.json orchestrator.${key}: Herdr 홈 안의 그림 파일 경로(예: data/fsd/orchestrator.png)여야 합니다`);
+    }
+    look[key] = path;
+  }
+  if (value.image !== undefined && value.thinking === undefined) look.thinking = look.image;
+  return look;
+}
+
 // config.json의 jira: 계획을 믿을 회사 Jira 호스트(예: ["example.atlassian.net"]). 없으면 빈 목록이라 Jira 계획도 승인을 받는다.
 export function parseJira(raw) {
   const jira = (raw ? JSON.parse(raw).jira : undefined) ?? [];
