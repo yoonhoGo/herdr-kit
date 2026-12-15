@@ -2,7 +2,8 @@
   "place": "none",
   "title": "FSD",
   "palette": [
-    { "title": "FSD: 감독 패널 여닫기", "command": "fsd.toggle", "words": "fsd full self development supervised 감독 제안 승인 패널" },
-    { "title": "FSD: 새 탭으로 열기", "command": "tab.new", "args": { "name": "FSD", "mod": "fsd" }, "words": "fsd full self development 감독 제안 승인" }
+    {"title": "FSD: 감독 패널 여닫기", "command": "fsd.toggle", "words": "fsd full self development supervised 감독 제안 승인 패널"},
+    {"title": "FSD: 감독 레이아웃 열기", "command": "layout.switch", "args": {"name": "fsd"}, "words": "fsd full self development layout 감독 레이아웃"},
+    {"title": "FSD: 새 탭으로 열기", "command": "tab.new", "args": {"name": "FSD", "mod": "fsd"}, "words": "fsd full self development 감독 제안 승인"}
   ]
 }

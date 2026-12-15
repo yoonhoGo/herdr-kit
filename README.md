@@ -42,7 +42,7 @@ cd herdr-kit
 - **kommand**: `kommand/keys.json`(`cmd-k` → `mod.open:kommand`)을 내 `keys.json`에 합친다.
 - **agent-dashboard**: 탭으로는 팔레트의 "Agent Dashboard: 새 탭으로 열기". 오른쪽 패널과 하단 상태 줄 요약은 레이아웃에 블록 두 개를 넣어야 한다([RECIPE의 Built from](agent-dashboard/RECIPE.md#built-from)). 넣은 뒤 "Agent Dashboard: 오른쪽 패널 여닫기"(`agent-dashboard.toggle`)로 여닫는다. 저장소 정보를 보이려고 스페이스 폴더에서 `git`/`jj`를 실행한다.
 - **workboard**: 팔레트의 "Workboard: 업무 레이아웃 열기"로 전환한다. 기존 레이아웃을 계속 쓰려면 [패널·상태 줄 블록 두 개](workboard/RECIPE.md#built-from)를 추가한다. 설치 스크립트는 기존 레이아웃을 편집하지 않는다. [에이전트 스킬](workboard/skills/herdr-workboard/SKILL.md)을 읽힌 뒤 해당 탭에서 “지금 업무를 Herdr Workboard에 발행해 줘”라고 요청한다.
-- **fsd**: 오른쪽 패널과 하단 상태 칸은 레이아웃에 [블록 두 개](fsd/RECIPE.md#built-from)를 넣고 "FSD: 감독 패널 여닫기"(`fsd.toggle`)로 여닫는다. 탭으로는 "FSD: 새 탭으로 열기". 스캔과 승인은 Claude Code를 띄우고, 승인하면 `~/workspace` 아래 저장소에 `git worktree`를 만든다.
+- **fsd**: 팔레트의 "FSD: 감독 레이아웃 열기"로 전환한다(Workboard 패널도 들어 있어 `./install.sh fsd workboard`를 권한다). 기존 레이아웃을 계속 쓰려면 [블록 두 개](fsd/RECIPE.md#built-from)를 넣고 "FSD: 감독 패널 여닫기"(`fsd.toggle`)로 여닫는다. 탭으로는 "FSD: 새 탭으로 열기". 스캔과 승인은 Claude Code를 띄우고, 승인하면 `~/workspace` 아래 저장소에 `git worktree`를 만든다.
 
 ## 구조
 

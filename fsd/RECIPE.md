@@ -36,7 +36,9 @@ Full Self Development(감독형). 스캔 에이전트가 Jira·Slack의 해야 �
 
 ## Built from
 
-1. `./install.sh fsd` 후 레이아웃에 블록 두 개를 넣는다. 오른쪽 패널은 다른 패널과 같은 `row`에, 상태 칸은 기존 상태 블록과 `row`로 묶는다. 넣은 뒤 **FSD: 감독 패널 여닫기**(`fsd.toggle`)로 여닫는다. 레이아웃 없이 쓰려면 팔레트의 **FSD: 새 탭으로 열기**(`tab.new { mod: "fsd" }`).
+1. `./install.sh fsd` 후 팔레트에서 **FSD: 감독 레이아웃 열기**를 고른다. CLI는 `herdr-app do layout.switch '{"name":"fsd"}'`. [동봉 레이아웃](layouts/fsd.json)은 Herdr 기본 mod로 만들었다. 왼쪽은 스페이스·에이전트 목록, 가운데는 지금 탭, 오른쪽에는 FSD 패널이 처음부터 열려 있다. 그 사이에 Workboard 패널이 숨겨져 있어, 워커 스페이스를 볼 때 **Workboard: 업무 패널 여닫기**로 열면 그 목표의 세부 진행이 나온다. 하단 상태 줄은 스페이스 상태 · Workboard 요약 · FSD 요약 순서다. Workboard 블록을 쓰려면 `./install.sh workboard`도 한다. 테마는 지정하지 않아 앱 테마를 따르고, 설치 스크립트는 이미 있는 `fsd.json`을 덮어쓰지 않는다.
+
+   기존 레이아웃을 계속 쓰려면 블록 두 개를 넣는다. 오른쪽 패널은 다른 패널과 같은 `row`에, 상태 칸은 기존 상태 블록과 `row`로 묶는다. 넣은 뒤 **FSD: 감독 패널 여닫기**(`fsd.toggle`)로 여닫는다. 레이아웃 없이 쓰려면 팔레트의 **FSD: 새 탭으로 열기**(`tab.new { mod: "fsd" }`).
 
    ```json
    { "id": "fsd", "type": "block", "hidden": true, "size": { "weight": 0.6 }, "min": 320, "max": 760,
@@ -57,7 +59,7 @@ Full Self Development(감독형). 스캔 에이전트가 Jira·Slack의 해야 �
    node "$fsd" report ID --note "테스트 고치는 중"   # 워커 터미널에서
    ```
 
-- 파일: `main.js`(패널과 상태 칸, props `role`), `model.mjs`(제안 검증, 허용 저장소, 단계 이동 표, `workerTask`·`scanTask`), `fsd.mjs`(CLI), `GUIDE.md`(스캔 지침), `reference.mjs`와 `icons/`(Workboard에서 복사).
+- 파일: `layouts/fsd.json`(감독 레이아웃), `main.js`(패널과 상태 칸, props `role`), `model.mjs`(제안 검증, 허용 저장소, 단계 이동 표, `workerTask`·`scanTask`), `fsd.mjs`(CLI), `GUIDE.md`(스캔 지침), `reference.mjs`와 `icons/`(Workboard에서 복사).
 - `herdr`: `run`(`space.new`, `tab.new`, `space.close`, `terminal.peek`, `layout.show`/`layout.hide`), `exec`(`git`), `hc`(`send`, `interrupt`), `knownAgents`, `agents`, `spaces`, `readTextFile`/`writeTextFile`, `appHome`, `home`, `layout`, `nextCommand`, `props`, `theme`, `notify`.
 - 데이터는 Herdr 홈의 `data/fsd/goals.json` 한 파일. mod는 `writeTextFile`의 기대 내용 비교(CAS)로, CLI는 읽고 바꾼 뒤 다시 읽어 같을 때만 임시 파일을 rename한다(최대 3번 다시 시도).
 
