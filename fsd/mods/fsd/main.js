@@ -3,7 +3,7 @@
 // 들어온 목표의 계획과 머지만 승인하고, 채팅 바 하나로 요청·명령하며, 언제든 개입해 넘겨받는다.
 
 import { View, div, svg } from "gpui-kit";
-import { Button, Input, InputState, Link, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
+import { Button, Input, InputState, Link, TextView, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { agents, appHome, checking, closeOverlay, exec, focused, hc, home, knownAgents, layout, layouts, nextCommand, notify, props, readTextFile, run, setShared, shared, spaces, theme, writeTextFile } from "herdr";
 import {
   ACTIVE, ACTIVITIES, AGENT, HOME_SPACE, MAX_DRIVING, ORCHESTRATOR_TAB, RISKS, SCAN, STAGES, allowedRepo, configPath, goalsPath, move,
@@ -79,6 +79,9 @@ const label = (t, text) => div().text_size(11).font_semibold().text_color(t.mute
 const line = (text) => div().min_w(0).text_ellipsis().child(text);
 const paragraph = (text) => v_flex().min_w(0).children(text.split("\n").map((row) =>
   div().min_w(0).whitespace_normal().child(row || " ")));
+// ponytail: links in a plan do not open; the worker wrote them and a label can hide the host.
+const planBox = (t, goal) => div().p(9).rounded(7).bg(wash(t.foreground, 0.045)).text_size(12)
+  .child(TextView.markdown(`plan-${goal.id}`, goal.plan).raw_html(false).selectable(true).on_link_click(() => {}));
 const actionStyle = (el, t) => el.cursor_pointer().hover((s) => s.bg(t.hover)).active((s) => s.bg(t.selected));
 const button = (t, id, title, action) => actionStyle(Button.new(id).flex_none().h(26).px(8).gap(5).rounded(6), t)
   .text_size(11).font_medium().text_color(t.accent).child(title).on_click(action);
@@ -459,7 +462,7 @@ export default class Fsd extends View {
       .child(label(t, "완료 조건"))
       .child(v_flex().gap(3).children(goal.acceptance.map((item) => h_flex().items_start().gap(7).text_size(12)
         .child(div().pt(6).child(dot(t.accent, 5))).child(paragraph(item).flex_1()))));
-    if (goal.plan) body.child(div().p(9).rounded(7).bg(wash(t.foreground, 0.045)).child(paragraph(goal.plan).text_size(12)));
+    if (goal.plan) body.child(planBox(t, goal));
     if (this.draft?.id === goal.id) return body.child(this.renderDraft(t, goal));
     const busy = Boolean(this.busy);
     const actions = h_flex().justify_end().gap(6);
@@ -489,9 +492,7 @@ export default class Fsd extends View {
         .child(waiting && !gate ? `${STAGES[goal.stage]} · 질문에 답해 주세요` : agent || gate ? STAGES[goal.stage] : `${STAGES[goal.stage]} · 워커를 찾는 중`));
     if (goal.activity) body.child(line(`${ACTIVITIES[goal.activity] ?? goal.activity}${goal.tool ? ` · ${goal.tool}` : ""}`).text_size(12).text_color(t.muted));
     if (goal.note) body.child(paragraph(goal.note).text_size(12).text_color(t.muted));
-    if (goal.stage === "plan_ready") {
-      body.child(div().p(9).rounded(7).bg(wash(t.foreground, 0.045)).child(paragraph(goal.plan).text_size(12)));
-    }
+    if (goal.stage === "plan_ready") body.child(planBox(t, goal));
     if (goal.stage === "pr_ready") body.child(referenceLink(t, { title: "PR 열기", url: goal.pr, kind: "Pull request" }, `pr-${goal.id}`));
     if (this.draft?.id === goal.id) return body.child(this.renderDraft(t, goal));
     const busy = Boolean(this.busy);

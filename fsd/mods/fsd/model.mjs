@@ -208,7 +208,7 @@ export function workerTask(goal, cli) {
     `구현을 마치면 테스트를 돌리고 원격 기본 브랜치 최신 위로 rebase한 뒤 PR을 엽니다. 머지하지 마세요. 머지와 완료는 사람만 합니다. \`${report} --stage pr_ready --pr <PR 링크>\`를 실행하고 멈추세요.`,
   ];
   rules.push(`PR 변경 요청을 받으면 반영해 PR을 갱신하고 ${rules.length}번처럼 다시 보고하세요.`,
-    `진행 상황은 \`${report} --note "<한 줄>"\`로 남깁니다. Herdr Workboard 스킬이 있으면 세부 진행은 Workboard에 발행하세요.`);
+    `진행 상황은 \`${report} --note "<한 줄>"\`로 남깁니다.`);
   return [
     "[FSD] 목표를 맡았습니다. 아래 카드는 FSD 보드에 올라간 그대로입니다.",
     "",
