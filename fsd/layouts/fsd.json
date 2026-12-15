@@ -1,96 +1,50 @@
 {
   "id": "root",
-  "type": "row",
+  "type": "column",
   "titlebar": "none",
-  "traffic_lights": [12, 16],
+  "traffic_lights": [14, 17],
   "background": "canvas",
   "terminal_padding": [14, 12],
+  "movable": false,
   "divider": { "width": 1, "color": "border" },
   "children": [
     {
-      "id": "sidebar",
-      "type": "column",
-      "size": { "px": 236 },
-      "min": 44,
-      "max": 480,
+      "id": "fsd-bar",
+      "type": "block",
+      "size": { "px": 48 },
+      "window_drag": true,
       "background": "chrome",
-      "resizable": false,
-      "children": [
-        { "id": "chrome", "type": "block", "size": { "px": 42 }, "window_drag": true, "content": { "mod": "workspace-chrome" } },
-        { "id": "spaces", "type": "block", "content": { "mod": "spaces" } },
-        { "id": "agents", "type": "block", "size": { "weight": 0.8 }, "content": { "mod": "agents" } }
-      ]
+      "content": { "mod": "fsd", "props": { "role": "bar" } }
     },
     {
-      "id": "work",
-      "type": "column",
-      "resizable": false,
+      "id": "fsd-body",
+      "type": "row",
+      "padding": 8,
+      "gap": 8,
+      "divider": { "width": 1, "color": "#00000000", "hover": "accent" },
       "children": [
-        { "id": "tabs", "type": "block", "size": { "px": 42 }, "window_drag": true, "content": { "mod": "tabs" } },
         {
-          "id": "work-body",
-          "type": "row",
-          "padding": 8,
-          "gap": 8,
-          "children": [
-            {
-              "id": "main",
-              "type": "block",
-              "content": { "tab": "active", "pane": {
-                "gap": 8, "radius": 10, "background": "background", "lone": true,
-                "border": { "width": 1, "color": "border" },
-                "focus": { "width": 1, "color": "accent" },
-                "header": { "content": { "mod": "pane" }, "height": 30, "position": "top", "reveal": "always" }
-              } }
-            },
-            {
-              "id": "panel",
-              "type": "column",
-              "hidden": true,
-              "size": { "weight": 0.526 },
-              "min": 280,
-              "max": 900,
-              "children": [
-                { "id": "panel-body", "type": "stack", "active": "files", "children": [
-                  { "id": "files", "type": "block", "content": { "mod": "files" } },
-                  { "id": "changes", "type": "block", "content": { "mod": "changes" } }
-                ] }
-              ]
-            },
-            {
-              "id": "workboard",
-              "type": "block",
-              "hidden": true,
-              "size": { "weight": 0.566 },
-              "min": 280,
-              "max": 700,
-              "background": "background",
-              "border": { "width": 1, "color": "border" },
-              "radius": 10,
-              "content": { "mod": "workboard", "props": { "role": "panel" } }
-            },
-            {
-              "id": "fsd",
-              "type": "block",
-              "size": { "weight": 0.75 },
-              "min": 340,
-              "max": 760,
-              "background": "background",
-              "border": { "width": 1, "color": "border" },
-              "radius": 10,
-              "content": { "mod": "fsd", "props": { "role": "panel" } }
-            }
-          ]
+          "id": "fsd-queue",
+          "type": "block",
+          "size": { "weight": 0.8 },
+          "min": 380,
+          "background": "background",
+          "border": { "width": 1, "color": "border" },
+          "radius": 10,
+          "content": { "mod": "fsd", "props": { "role": "queue" } }
         },
         {
-          "id": "status",
-          "type": "row",
-          "size": { "px": 30 },
+          "id": "fsd-view",
+          "type": "column",
+          "size": { "weight": 1.2 },
+          "min": 420,
+          "background": "background",
+          "border": { "width": 1, "color": "border" },
+          "radius": 10,
           "resizable": false,
           "children": [
-            { "id": "workspace-status", "type": "block", "content": { "mod": "workspace-status" } },
-            { "id": "workboard-status", "type": "block", "size": { "px": 340 }, "content": { "mod": "workboard", "props": { "role": "status" } } },
-            { "id": "fsd-status", "type": "block", "size": { "px": 320 }, "content": { "mod": "fsd", "props": { "role": "status" } } }
+            { "id": "fsd-view-head", "type": "block", "size": { "px": 40 }, "content": { "mod": "fsd", "props": { "role": "view" } } },
+            { "id": "fsd-live", "type": "block", "content": { "agent": "focused" } }
           ]
         }
       ]

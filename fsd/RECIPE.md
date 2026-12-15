@@ -4,6 +4,11 @@ Full Self Development(감독형). 스캔 에이전트가 Jira·Slack의 해야 �
 
 **What you see:**
 
+- **감독 모드**(`fsd` 레이아웃): 스페이스·탭·파일 없이 감독만 하는 화면.
+  - 위 상태 바: 평소엔 `주행 중 N · 지금은 개입할 일이 없습니다`처럼 조용하다. 사람이 필요하면 빨간 `개입 필요 N · <제목> · <단계>`로 바뀌고, 누르면 그 워커를 띄운다. 오른쪽에 `주행 N/3 · 제안 N`, `스캔`, `작업 화면으로`.
+  - 왼쪽 감독 큐: 아래 패널과 같은 카드들. 지금 보는 워커의 카드에는 `보는 중`이 붙고, 다른 카드는 `보기`로 바꾼다.
+  - 오른쪽 워커 화면: 고른 워커의 터미널이 실시간으로 나온다(`agent` 블록). 머리줄에 목표 제목과 `계획 → 구현 → PR`. 여기에 직접 입력하면 워커에게 바로 전달된다.
+  - 주행 중인 목표가 없으면 워커 화면은 접히고 큐가 넓어진다. 화면이 열릴 때나 워커가 새로 뜨거나 사라질 때, 워커가 아무도 안 보이면 가장 급한 워커(승인 대기 먼저)를 띄운다. 사람이 워커 하나를 보고 있으면 바꾸지 않는다.
 - 오른쪽 패널(`fsd`, 너비 범위 320–760px). 상단에 `FSD (감독형)`과 `주행 N · 개입 필요 N · 제안 N` 요약, `스캔`·`접기`. 아래로 **개입 필요 → 주행 중 → 제안 → 기록** 순서로 카드가 쌓이고, 맨 아래에 요청 입력이 있다.
 - 개입 필요: 계획 승인 대기·PR 리뷰 대기인 목표와, 워커가 질문하며 멈춘(에이전트 상태 `blocked`) 목표. 계획 본문이나 PR 링크를 바로 보여 준다.
 - 주행 중: 제목, `계획 → 구현 → PR` 단계 표시, 워커의 에이전트 상태와 단계 경과 시간, 워커가 남긴 한 줄 메모.
@@ -26,7 +31,7 @@ Full Self Development(감독형). 스캔 에이전트가 Jira·Slack의 해야 �
 - **계획 게이트는 항상 켜져 있다.** 워커는 계획 승인 없이 구현 단계로 갈 수 없다(`model.mjs`의 이동 표). 끄는 설정은 없다.
 - **승인**: 허용 저장소인지 다시 확인한 뒤 단계를 먼저 저장하고(두 번 눌러도 한 번만 시작), `git fetch origin`(실패해도 계속) 후 `origin/HEAD`에서 브랜치 `fsd/<id>`로 worktree를 만든다. 위치는 settings.json의 `worktrees.directory`(기본 `~/.herdr/worktrees`) 아래 `<저장소 이름>/fsd-<id>`. 이어서 `space.new`로 `FSD · <id>` 스페이스를 열고 Claude Code(`knownAgents()`의 `claude`)에 `workerTask`가 만든 첫 메시지를 준다. worktree를 만들지 못하면 제안으로 되돌리고 알린다.
 - **계획 승인 / 수정 요청 / 변경 요청**: 워커 터미널에 `hc send`로 `계획 승인. 구현을 진행하세요.` 또는 입력한 글을 보낸다. 수정 요청은 계획 중으로, 변경 요청은 구현 중으로 되돌린다.
-- **개입**: `hc interrupt`로 워커를 멈추고 사유를 기록한 뒤 `terminal.peek`으로 그 터미널을 띄운다. 스페이스는 남아 사람이 이어서 한다. 거절·개입 사유는 다음 스캔이 읽는다.
+- **개입**: `hc interrupt`로 워커를 멈추고 사유를 기록한 뒤 그 터미널을 띄운다. 감독 모드면 오른쪽 워커 화면에, 다른 레이아웃이면 `terminal.peek`으로 지금 탭 위에. 스페이스는 남아 사람이 이어서 한다. 거절·개입 사유는 다음 스캔이 읽는다.
 - **완료**: PR을 GitHub에서 머지한 뒤 누른다. `space.close`로 워커 스페이스를 닫는다(Herdr가 먼저 묻는다). worktree와 브랜치는 디스크에 남는다.
 - **스캔 / 요청**: `FSD` 스페이스(없으면 만든다)에 `~/workspace`에서 Claude Code 탭을 연다. 첫 메시지는 `scanTask`: `GUIDE.md`를 읽고 따르라는 한 줄, 요청이면 그 요청 하나만 제안으로 만들라는 말이 붙는다. 탭은 포커스를 가져가지 않는다.
 - 워커는 승인 때 만든 `FSD · <id>` 스페이스의 에이전트로 찾는다. `fsd.mjs report`는 `HC_TERMINAL_ID`가 그 스페이스 안 터미널일 때만 받는다(`herdr-app ls`로 확인). 스캔 에이전트 같은 다른 터미널은 계획이나 PR 링크를 올릴 수 없다. 스페이스 이름을 바꾸면 보고도 거부된다.
@@ -36,7 +41,7 @@ Full Self Development(감독형). 스캔 에이전트가 Jira·Slack의 해야 �
 
 ## Built from
 
-1. `./install.sh fsd` 후 팔레트에서 **FSD: 감독 레이아웃 열기**를 고른다. CLI는 `herdr-app do layout.switch '{"name":"fsd"}'`. [동봉 레이아웃](layouts/fsd.json)은 Herdr 기본 mod로 만들었다. 왼쪽은 스페이스·에이전트 목록, 가운데는 지금 탭, 오른쪽에는 FSD 패널이 처음부터 열려 있다. 그 사이에 Workboard 패널이 숨겨져 있어, 워커 스페이스를 볼 때 **Workboard: 업무 패널 여닫기**로 열면 그 목표의 세부 진행이 나온다. 하단 상태 줄은 스페이스 상태 · Workboard 요약 · FSD 요약 순서다. Workboard 블록을 쓰려면 `./install.sh workboard`도 한다. 테마는 지정하지 않아 앱 테마를 따르고, 설치 스크립트는 이미 있는 `fsd.json`을 덮어쓰지 않는다.
+1. `./install.sh fsd` 후 팔레트에서 **FSD: 감독 모드**를 고른다. 이 항목은 `mod.open`으로 FSD mod를 잠깐 띄우고, mod는 지금 레이아웃 이름을 `shared("fsd.back")`에 적은 뒤 창을 닫고 `layout.switch {name: "fsd"}`한다. 상태 바의 `작업 화면으로`는 그 레이아웃으로 돌아간다(기록이 없으면 다음 레이아웃). [동봉 레이아웃](layouts/fsd.json)은 위 상태 바(`role: "bar"`, `window_drag`), 왼쪽 큐(`role: "queue"`), 오른쪽 `fsd-view` 열(머리줄 `role: "view"`와 `{ "agent": "focused" }` 블록)뿐이다. 카드의 `보기`는 `agent.focus`로 그 워커를 agent 블록에 띄운다. 테마는 지정하지 않아 앱 테마를 따르고, 설치 스크립트는 이미 있는 `fsd.json`을 덮어쓰지 않는다(이전 버전을 설치했다면 지우고 다시 설치한다).
 
    기존 레이아웃을 계속 쓰려면 블록 두 개를 넣는다. 오른쪽 패널은 다른 패널과 같은 `row`에, 상태 칸은 기존 상태 블록과 `row`로 묶는다. 넣은 뒤 **FSD: 감독 패널 여닫기**(`fsd.toggle`)로 여닫는다. 레이아웃 없이 쓰려면 팔레트의 **FSD: 새 탭으로 열기**(`tab.new { mod: "fsd" }`).
 
@@ -59,8 +64,8 @@ Full Self Development(감독형). 스캔 에이전트가 Jira·Slack의 해야 �
    node "$fsd" report ID --note "테스트 고치는 중"   # 워커 터미널에서
    ```
 
-- 파일: `layouts/fsd.json`(감독 레이아웃), `main.js`(패널과 상태 칸, props `role`), `model.mjs`(제안 검증, 허용 저장소, 단계 이동 표, `workerTask`·`scanTask`), `fsd.mjs`(CLI), `GUIDE.md`(스캔 지침), `reference.mjs`와 `icons/`(Workboard에서 복사).
-- `herdr`: `run`(`space.new`, `tab.new`, `space.close`, `terminal.peek`, `layout.show`/`layout.hide`), `exec`(`git`), `hc`(`send`, `interrupt`), `knownAgents`, `agents`, `spaces`, `readTextFile`/`writeTextFile`, `appHome`, `home`, `layout`, `nextCommand`, `props`, `theme`, `notify`.
+- 파일: `layouts/fsd.json`(감독 모드), `main.js`(패널·상태 칸·감독 모드의 바/큐/워커 머리줄, props `role`), `model.mjs`(제안 검증, 허용 저장소, 단계 이동 표, `workerTask`·`scanTask`), `fsd.mjs`(CLI), `GUIDE.md`(스캔 지침), `reference.mjs`와 `icons/`(Workboard에서 복사).
+- `herdr`: `run`(`space.new`, `tab.new`, `space.close`, `terminal.peek`, `agent.focus`, `layout.show`/`layout.hide`/`layout.switch`), `exec`(`git`), `hc`(`send`, `interrupt`), `knownAgents`, `agents`, `spaces`, `readTextFile`/`writeTextFile`, `appHome`, `home`, `layout`, `layouts`, `focused`(agent 블록이 보여 주는 워커), `shared`/`setShared`, `closeOverlay`, `nextCommand`, `props`, `theme`, `notify`.
 - 데이터는 Herdr 홈의 `data/fsd/goals.json` 한 파일. mod는 `writeTextFile`의 기대 내용 비교(CAS)로, CLI는 읽고 바꾼 뒤 다시 읽어 같을 때만 임시 파일을 rename한다(최대 3번 다시 시도).
 
 ## Watch out

@@ -3,11 +3,15 @@
 
 import { View, div, svg } from "gpui-kit";
 import { Button, Input, InputState, Link, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
-import { agents, appHome, checking, exec, hc, home, knownAgents, layout, nextCommand, notify, props, readTextFile, run, spaces, theme, writeTextFile } from "herdr";
+import { agents, appHome, checking, closeOverlay, exec, focused, hc, home, knownAgents, layout, layouts, nextCommand, notify, props, readTextFile, run, setShared, shared, spaces, theme, writeTextFile } from "herdr";
 import { ACTIVE, AGENT, MAX_DRIVING, RISKS, STAGES, allowedRepo, configPath, goalsPath, move, parseBoard, parseRoots, scanTask, workerTask } from "./model.mjs";
 import { referenceSite } from "./reference.mjs";
 
 const PANEL = "fsd";
+// 감독 모드: 상태 바(bar), 감독 큐(queue), 워커 화면 머리(view)와 agent 블록만 있는 레이아웃.
+const COCKPIT = "fsd";
+const VIEW = "fsd-view";
+const ROLES = ["panel", "status", "bar", "queue", "view"];
 const ICONS = "mods/workspace-chrome/";
 const LEGS = ["계획", "구현", "PR"];
 const LEG = { planning: 0, plan_ready: 0, building: 1, pr_ready: 2, done: 3 };
@@ -110,7 +114,7 @@ function referenceLink(t, item, key) {
 
 export default class Fsd extends View {
   init(_props, cx) {
-    this.role = ["panel", "status"].includes(props()?.role) ? props().role : "tab";
+    this.role = ROLES.includes(props()?.role) ? props().role : props()?.overlay ? "launch" : "tab";
     this.raw = undefined;
     this.board = null;
     this.error = null;
@@ -121,6 +125,7 @@ export default class Fsd extends View {
     this.request.on("change", (_e, cx) => cx.notify());
     this.request.on("submit", (_e, cx) => this.scan(cx, this.request.value()));
     if (checking()) return;
+    if (this.role === "launch") return this.launch();
     if (this.role === "status") cx.spawn(async () => {
       for (;;) if (await nextCommand() === "toggle") this.toggle();
     });
@@ -136,6 +141,44 @@ export default class Fsd extends View {
     if (block) run(block.hidden ? "layout.show" : "layout.hide", { id: PANEL });
   }
 
+  // 팔레트의 "FSD: 감독 모드"는 이 mod를 잠깐 띄운다. 돌아갈 레이아웃을 적어 두고 감독 레이아웃으로 바꾼다.
+  launch() {
+    const from = shared("layout");
+    if (from !== COCKPIT) setShared("fsd.back", from);
+    closeOverlay(props().overlay);
+    run("layout.switch", { name: COCKPIT });
+  }
+
+  back() {
+    const name = shared("fsd.back");
+    run("layout.switch", name !== COCKPIT && layouts().includes(name) ? { name } : {});
+  }
+
+  // 감독 모드면 오른쪽 워커 화면(agent 블록)에 띄우고, 다른 레이아웃이면 지금 탭 위에 겹쳐 본다.
+  look(agent) {
+    if (!findNode(layout(), VIEW)) return run("terminal.peek", { terminal: agent.address });
+    run("layout.show", { id: VIEW });
+    run("agent.focus", { terminal: agent.address });
+  }
+
+  // 주행 중인 목표가 없으면 워커 화면을 접는다. 다른 일을 하던 에이전트가 그 자리에 보이지 않게.
+  // 워커가 아무도 안 보일 때, 화면이 열리거나 워커가 새로 뜨거나 사라질 때만 가장 급한 워커를 골라 준다.
+  // 사람이 워커 하나를 보고 있으면 바꾸지 않는다.
+  syncView() {
+    const node = findNode(layout(), VIEW);
+    if (!node || !this.board) return;
+    const active = this.board.goals.filter((goal) => ACTIVE.includes(goal.stage))
+      .sort((a, b) => b.stage.endsWith("_ready") - a.stage.endsWith("_ready"));
+    if (!active.length) return node.hidden || run("layout.hide", { id: VIEW });
+    const list = agents();
+    const workers = active.map((goal) => agentOf(goal, list)).filter(Boolean);
+    const key = workers.map((agent) => agent.address).join(" ");
+    const watching = workers.some((agent) => agent.address === focused()?.agent);
+    if (workers.length && !watching && (node.hidden || key !== this.workers)) this.look(workers[0]);
+    else if (node.hidden) run("layout.show", { id: VIEW });
+    this.workers = key;
+  }
+
   reload(cx) {
     if (this.loading) return;
     this.loading = true;
@@ -148,6 +191,7 @@ export default class Fsd extends View {
           this.error = null;
           cx.notify();
         }
+        if (this.role === "queue") this.syncView();
       } catch (error) {
         this.error = message(error);
         cx.notify();
@@ -229,7 +273,7 @@ export default class Fsd extends View {
       const agent = agentOf(goal, agents());
       if (agent) await hc(["interrupt", agent.address]);
       await this.change(goal, "disengaged", { reason });
-      if (agent) run("terminal.peek", { terminal: agent.address });
+      if (agent) this.look(agent);
     });
   }
 
@@ -321,10 +365,13 @@ export default class Fsd extends View {
   renderDrive(t, goal, agent) {
     const waiting = agent?.status === "blocked";
     const gate = goal.stage === "plan_ready" || goal.stage === "pr_ready";
-    const body = card(t).border_color(gate || waiting ? wash(t.blocked, 0.55) : t.border)
+    const cockpit = Boolean(findNode(layout(), VIEW));
+    const watched = cockpit && agent && agent.address === focused()?.agent;
+    const body = card(t).border_color(gate || waiting ? wash(t.blocked, 0.55) : watched ? t.accent : t.border)
       .child(h_flex().items_center().gap(8)
         .child(agentIcon(t, gate ? "blocked" : agent?.status))
         .child(paragraph(goal.title).flex_1().font_semibold())
+        .children(watched ? [chip(t, "보는 중", t.accent)] : [])
         .child(label(t, ago(goal.since)).flex_none()))
       .child(stepper(t, goal.stage))
       .child(div().text_size(12).text_color(gate || waiting ? t.blocked : t.muted)
@@ -338,7 +385,7 @@ export default class Fsd extends View {
     const busy = Boolean(this.busy);
     const actions = h_flex().flex_wrap().justify_end().gap(6)
       .child(button(t, `disengage-${goal.id}`, "개입", (_e, cx) => this.begin(cx, goal, "disengage")).text_color(t.blocked).disabled(busy))
-      .child(button(t, `peek-${goal.id}`, "터미널 보기", () => run("terminal.peek", { terminal: agent.address })).disabled(!agent));
+      .children(watched ? [] : [button(t, `peek-${goal.id}`, cockpit ? "보기" : "터미널 보기", () => this.look(agent)).disabled(!agent)]);
     if (goal.stage === "plan_ready") {
       actions.child(button(t, `revise-${goal.id}`, "수정 요청", (_e, cx) => this.begin(cx, goal, "revise")).disabled(busy || !agent))
         .child(primary(t, `go-${goal.id}`, "계획 승인", (_e, cx) => this.reply(cx, goal, "building", "계획 승인. 구현을 진행하세요."))
@@ -380,7 +427,50 @@ export default class Fsd extends View {
     return row.child(div().flex_1()).child(icon("chevron-right", t.muted));
   }
 
+  // 감독 모드의 상태 바. 평소엔 조용하고, 사람이 필요할 때만 경고색으로 무엇을 볼지 알린다.
+  // 창을 끄는 영역(window_drag) 위에 있으니 버튼은 누름을 막아 창이 끌려가지 않게 한다.
+  renderBar(t, groups) {
+    const stop = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    const driving = groups.needs.length + groups.driving.length;
+    let state;
+    if (groups.needs.length) {
+      const [goal, agent] = groups.needs[0];
+      state = stop(actionStyle(Button.new("bar-needs").flex_none().h(30).px(12).gap(8).items_center().rounded(15)
+        .bg(wash(t.blocked, 0.14)), t).text_size(12).text_color(t.blocked)
+        .child(agentIcon(t, "blocked"))
+        .child(div().font_semibold().child(`개입 필요 ${groups.needs.length}`))
+        .child(line(`${goal.title} · ${STAGES[goal.stage]}`).max_w(420))
+        .disabled(!agent).on_click(() => this.look(agent)));
+    } else {
+      state = h_flex().gap(8).items_center().text_size(12).text_color(t.muted)
+        .child(driving ? agentIcon(t, "working") : dot(t.muted, 8))
+        .child(driving ? `주행 중 ${driving} · 지금은 개입할 일이 없습니다`
+          : groups.proposed.length ? `대기 중 · 승인할 제안 ${groups.proposed.length}` : "대기 중 · 스캔하거나 요청하세요");
+    }
+    return h_flex().size_full().min_w(0).pl(84).pr(10).gap(14).items_center().text_color(t.foreground)
+      .child(h_flex().flex_none().gap(7).items_center().child(div().font_semibold().text_size(14).child("FSD"))
+        .child(label(t, "감독 모드")))
+      .child(state)
+      .child(div().flex_1())
+      .child(label(t, `주행 ${driving}/${MAX_DRIVING} · 제안 ${groups.proposed.length}`).flex_none())
+      .child(stop(button(t, "bar-scan", "스캔", (_e, cx) => this.scan(cx)).child(icon("search", t.accent))
+        .tooltip("Jira·Slack에서 나에게 온 해야 할 일을 찾아 제안합니다")))
+      .child(stop(button(t, "bar-back", "작업 화면으로", () => this.back()).child(icon("chevron-right", t.accent))));
+  }
+
+  // 워커 화면 위의 한 줄: 지금 어느 목표의 워커를 보고 있는지.
+  renderView(t, rows) {
+    const bar = h_flex().size_full().min_w(0).px(12).gap(10).items_center().text_size(12).border_b(1).border_color(t.border);
+    const row = rows.find(([, agent]) => agent && agent.address === focused()?.agent);
+    if (!row) return bar.child(icon("monitor", t.muted)).child(label(t, "카드의 [보기]를 누르면 그 워커를 여기서 지켜봅니다"));
+    const [goal, agent] = row;
+    return bar.child(agentIcon(t, agent.status)).child(line(goal.title).flex_1().font_semibold())
+      .child(stepper(t, goal.stage))
+      .child(label(t, "직접 입력하면 워커에게 바로 전달됩니다").flex_none());
+  }
+
   render(cx) {
+    if (this.role === "launch") return div();
     const t = theme();
     const list = agents();
     const groups = { needs: [], driving: [], proposed: [], log: [] };
@@ -391,7 +481,12 @@ export default class Fsd extends View {
       else if (goal.stage === "plan_ready" || goal.stage === "pr_ready" || agent?.status === "blocked") groups.needs.push([goal, agent]);
       else groups.driving.push([goal, agent]);
     }
+    const byOldest = (a, b) => Date.parse(a[0].since) - Date.parse(b[0].since);
+    groups.needs.sort(byOldest);
+    groups.driving.sort(byOldest);
     if (this.role === "status") return this.renderStrip(t, groups);
+    if (this.role === "bar") return this.renderBar(t, groups);
+    if (this.role === "view") return this.renderView(t, [...groups.needs, ...groups.driving]);
 
     const driving = groups.needs.length + groups.driving.length;
     const header = h_flex().flex_none().px(14).h(48).gap(8).items_center().border_b(1).border_color(t.border)
@@ -407,11 +502,10 @@ export default class Fsd extends View {
     const body = v_flex().w_full().max_w(760).mx_auto().gap(14).p(12);
     if (this.error) body.child(card(t).border_color(t.blocked).child(div().font_semibold().child("FSD 보드를 읽을 수 없습니다"))
       .child(paragraph(this.error).text_size(12).text_color(t.muted)));
-    const byOldest = (a, b) => Date.parse(a[0].since) - Date.parse(b[0].since);
     if (groups.needs.length) body.child(this.group(t, "개입 필요", "clock", t.blocked,
-      groups.needs.sort(byOldest).map(([goal, agent]) => this.renderDrive(t, goal, agent))));
+      groups.needs.map(([goal, agent]) => this.renderDrive(t, goal, agent))));
     if (groups.driving.length) body.child(this.group(t, "주행 중", "spinner", t.accent,
-      groups.driving.sort(byOldest).map(([goal, agent]) => this.renderDrive(t, goal, agent))));
+      groups.driving.map(([goal, agent]) => this.renderDrive(t, goal, agent))));
     const full = driving >= MAX_DRIVING;
     if (groups.proposed.length) body.child(this.group(t, "제안", "layers", t.accent,
       groups.proposed.sort((a, b) => Date.parse(b.since) - Date.parse(a.since)).map((goal) => this.renderProposal(t, goal, full))));
@@ -424,11 +518,11 @@ export default class Fsd extends View {
     if (groups.log.length) body.child(this.group(t, "기록", "archive", t.muted,
       groups.log.sort((a, b) => Date.parse(b.since) - Date.parse(a.since)).slice(0, 5).map((goal) => this.renderLog(t, goal))));
 
-    const composer = h_flex().flex_none().gap(6).p(10).border_t(1).border_color(t.border).items_center()
+    const composer = div().flex_none().p(10).border_t(1).border_color(t.border).child(h_flex().w_full().max_w(760).mx_auto().gap(6).items_center()
       .child(Input.new(this.request).flex_1().min_w(0).h(30).px(8).rounded(6).border_1().border_color(t.border).text_size(12))
-      .child(primary(t, "request-fsd", "요청", (_e, cx) => this.scan(cx, this.request.value())).disabled(!this.request.value().trim()));
+      .child(primary(t, "request-fsd", "요청", (_e, cx) => this.scan(cx, this.request.value())).disabled(!this.request.value().trim())));
     return v_flex().size_full().min_w(0).text_color(t.foreground).text_size(13)
-      .child(header)
+      .children(this.role === "queue" ? [] : [header])
       .child(div().id("fsd-scroll").flex_1().min_h(0).overflow_y_scrollbar().child(body))
       .child(composer);
   }
