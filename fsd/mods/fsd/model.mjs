@@ -162,6 +162,10 @@ export function move(board, id, to, by, fields, now) {
   return { ...board, goals: board.goals.map((g) => (g === goal ? next : g)) };
 }
 
+// 화면에 그릴 계획 마크다운. 계획은 출처의 영향을 받은 글이라 이미지(![..](..), ![..][..])는 일반 링크로 바꿔
+// 카드를 그리는 것만으로 바깥 주소에 요청이 나가지 않게 한다(지금은 mod에 네트워크 권한이 없어 막히지만, 권한이 생겨도).
+export const planMarkdown = (plan) => plan.replace(/!\[([^\]\n]*)\](?=[(\[])/g, "[$1]");
+
 // 오케스트레이터가 지금 하는 일 한 줄.
 export const orchestratorNote = (board, note, now) => ({ ...board, orchestrator: { note: text(note, "note", LIMITS.note), since: now } });
 

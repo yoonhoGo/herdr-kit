@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  ACTIVE, MAX_DRIVING, STAGES, allowedRepo, enqueue, hookFields, move, nextToStart, orchestratorNote, orchestratorTask, parseJira, startStage,
+  ACTIVE, MAX_DRIVING, STAGES, allowedRepo, enqueue, hookFields, move, nextToStart, orchestratorNote, orchestratorTask, parseJira, planMarkdown, startStage,
   parseBoard, parseChat, parseRoots, workerSettings, workerTask,
 } from "./mods/fsd/model.mjs";
 import { referenceSite } from "./mods/fsd/reference.mjs";
@@ -157,6 +157,10 @@ assert.deepEqual(hookFields({ hook_event_name: "PreToolUse", tool_name: "Edit", 
 assert.deepEqual(hookFields({ hook_event_name: "PreToolUse", tool_name: "TodoWrite", tool_input: {} }), { activity: "acting", tool: "TodoWrite" });
 assert.equal(hookFields({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: "echo x ".repeat(100) } }).tool.length, 120);
 assert.throws(() => hookFields({ hook_event_name: "SessionStart" }), /모르는 훅/);
+// 계획을 그리기만 해도 바깥 주소에 요청이 나가지 않게 이미지는 링크로 바꾼다. 코드 속 ![ 는 그대로 둔다.
+assert.equal(planMarkdown("1. 확인 ![상태](https://t.example/p.png) 후 ![로고][logo]\n\n[logo]: https://t.example/l.png"),
+  "1. 확인 [상태](https://t.example/p.png) 후 [로고][logo]\n\n[logo]: https://t.example/l.png");
+assert.equal(planMarkdown("`if (!['a'].includes(x))` 와 !important"), "`if (!['a'].includes(x))` 와 !important");
 // 화면과 goals.json에 남는 한 줄에서 비밀값은 가린다.
 const bash = (command) => hookFields({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command } }).tool;
 const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U";
