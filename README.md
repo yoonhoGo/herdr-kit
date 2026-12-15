@@ -22,7 +22,7 @@
 
 ## FSD
 
-Full Self Development(감독형). 스캔 에이전트가 Jira·Slack의 해야 할 일과 개발자 요청을 제안 카드로 올리고, 승인하면 목표마다 worktree와 스페이스를 만들어 Claude Code 워커가 계획 → 구현 → PR까지 간다. 사람은 목표·계획·PR 세 게이트에서 승인하고, 언제든 개입해 넘겨받는다. [설정과 사용법](fsd/RECIPE.md)
+Full Self Development(자율 주행). 상주하는 오케스트레이터(Claude Code)가 개발자 요청과 Jira·Slack의 해야 할 일을 목표로 만들고, 자리가 나면 목표마다 worktree와 스페이스를 만들어 Claude Code 워커가 계획 → 구현 → PR까지 간다. 사람은 채팅 바 하나로 요청·명령하고(`/scan`, `/look`, `/stop`, `/pause`, `/approve`, `/merged`), 계획 없이 들어온 목표의 계획과 머지만 승인하며, 언제든 개입해 넘겨받는다. [설정과 사용법](fsd/RECIPE.md)
 
 ## 설치
 
@@ -42,7 +42,7 @@ cd herdr-kit
 - **kommand**: `kommand/keys.json`(`cmd-k` → `mod.open:kommand`)을 내 `keys.json`에 합친다.
 - **agent-dashboard**: 탭으로는 팔레트의 "Agent Dashboard: 새 탭으로 열기". 오른쪽 패널과 하단 상태 줄 요약은 레이아웃에 블록 두 개를 넣어야 한다([RECIPE의 Built from](agent-dashboard/RECIPE.md#built-from)). 넣은 뒤 "Agent Dashboard: 오른쪽 패널 여닫기"(`agent-dashboard.toggle`)로 여닫는다. 저장소 정보를 보이려고 스페이스 폴더에서 `git`/`jj`를 실행한다.
 - **workboard**: 팔레트의 "Workboard: 업무 레이아웃 열기"로 전환한다. 기존 레이아웃을 계속 쓰려면 [패널·상태 줄 블록 두 개](workboard/RECIPE.md#built-from)를 추가한다. 설치 스크립트는 기존 레이아웃을 편집하지 않는다. [에이전트 스킬](workboard/skills/herdr-workboard/SKILL.md)을 읽힌 뒤 해당 탭에서 “지금 업무를 Herdr Workboard에 발행해 줘”라고 요청한다.
-- **fsd**: 팔레트의 "FSD: 감독 모드"로 감독만 하는 화면으로 바꾸고, 상태 바의 "작업 화면으로"로 돌아온다. 기존 레이아웃을 계속 쓰려면 [블록 두 개](fsd/RECIPE.md#built-from)를 넣고 "FSD: 감독 패널 여닫기"(`fsd.toggle`)로 여닫는다. 탭으로는 "FSD: 새 탭으로 열기". 스캔과 승인은 Claude Code를 띄우고, 승인하면 `~/workspace` 아래 저장소에 `git worktree`를 만든다.
+- **fsd**: 팔레트의 "FSD: 감독 모드"로 감독만 하는 화면으로 바꾸고, 상태 바의 "작업 화면으로"로 돌아온다. 기존 레이아웃을 계속 쓰려면 [블록 두 개](fsd/RECIPE.md#built-from)를 넣고 "FSD: 감독 패널 여닫기"(`fsd.toggle`)로 여닫는다. 탭으로는 "FSD: 새 탭으로 열기". 채팅하면 오케스트레이터 Claude Code를 띄우고, 목표를 시작할 때마다 `~/workspace` 아래 저장소에 `git worktree`를 만들어 워커 Claude Code를 띄운다.
 
 ## 구조
 
@@ -64,7 +64,7 @@ cd herdr-kit
 ./install.sh agent-dashboard
 herdr-app check ~/.config/herdr-app/mods/agent-dashboard
 node agent-dashboard/check.mjs          # 제목·시간·검색·레인 묶음·저장소 정보 규칙
-node fsd/check.mjs                      # 제안 검증·허용 저장소·단계 이동(계획 게이트) 규칙
+node fsd/check.mjs                      # 목표 검증·허용 저장소·단계 이동(계획·머지 게이트)·채팅 명령 규칙
 ```
 
 미리보기는 실제 데이터 대신 가짜 데이터로 찍는다: `herdr-app do tab.new '{"mod":"agent-dashboard","props":{"demo":true}}'`.
