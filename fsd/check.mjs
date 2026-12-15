@@ -35,7 +35,11 @@ board = move(board, "ab-42", "planning", "human", { branch: "fsd/ab-42", space: 
 assert.throws(() => move(board, "ab-42", "building", "worker", {}, "t3"), /옮길 수 없습니다/);
 assert.throws(() => move(board, "ab-42", "plan_ready", "worker", {}, "t3"), /plan/);
 assert.throws(() => move(board, "ab-42", "plan_ready", "worker", { plan: "1. 검증", branch: "main" }, "t3"), /branch/);
+assert.throws(() => move(board, "ab-42", null, "worker", { pr: "file:///etc/passwd" }, "t3"), /http/);
+assert.throws(() => move(board, "ab-42", null, "worker", { pr: "https://github.com/org/account/pull/9" }, "t3"), /pr_ready/);
+assert.throws(() => move(board, "ab-42", null, "worker", { plan: "몰래 바꾼 계획" }, "t3"), /plan_ready/);
 board = move(board, "ab-42", null, "worker", { note: "코드 읽는 중", terminal: "t7" }, "t3");
+board = move(board, "ab-42", null, "worker", { note: "  코드 읽는 중 " }, "t3");
 assert.deepEqual([board.goals[0].stage, board.goals[0].since, board.goals[0].note], ["planning", "t2", "코드 읽는 중"]);
 board = move(board, "ab-42", "plan_ready", "worker", { plan: "1. 검증" }, "t4");
 assert.throws(() => move(board, "ab-42", "building", "worker", {}, "t5"), /옮길 수 없습니다/);

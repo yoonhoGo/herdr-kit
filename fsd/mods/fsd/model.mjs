@@ -108,13 +108,16 @@ export function move(board, id, to, by, fields, now) {
   if (to === null ? !ACTIVE.includes(goal.stage) : !MOVES[by]?.[goal.stage]?.includes(to)) {
     throw new Error(`${id}: ${STAGES[goal.stage]}에서 ${to === null ? "메모를 남길" : `${STAGES[to] ?? to}(으)로 옮길`} 수 없습니다`);
   }
+  const clean = {};
   for (const [key, value] of Object.entries(fields)) {
     if (!FIELDS[by]?.includes(key)) throw new Error(`${key}: ${by}가 바꿀 수 없는 값입니다`);
-    if (key !== "pr") text(value, key, LIMITS[key]);
+    if (key === "pr" && !isHttp(value)) throw new Error("pr: PR 링크(http/https)가 필요합니다");
+    clean[key] = key === "pr" ? value : text(value, key, LIMITS[key]);
   }
-  if (to === "plan_ready" && !fields.plan) throw new Error("plan: 계획이 필요합니다");
-  if (to === "pr_ready" && !isHttp(fields.pr)) throw new Error("pr: PR 링크(http/https)가 필요합니다");
-  const next = { ...goal, ...fields, ...(to && { stage: to, since: now }) };
+  // 계획과 PR 링크는 그 단계로 보고할 때만, 반드시 함께 받는다.
+  if ((fields.plan !== undefined) !== (to === "plan_ready")) throw new Error("plan: 계획은 plan_ready로 보고할 때 함께 보냅니다");
+  if ((fields.pr !== undefined) !== (to === "pr_ready")) throw new Error("pr: PR 링크는 pr_ready로 보고할 때 함께 보냅니다");
+  const next = { ...goal, ...clean, ...(to && { stage: to, since: now }) };
   return { ...board, goals: board.goals.map((g) => (g === goal ? next : g)) };
 }
 
