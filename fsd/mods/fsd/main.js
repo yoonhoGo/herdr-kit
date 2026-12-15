@@ -7,7 +7,7 @@ import { Button, Input, InputState, Link, TextView, Textarea, TextareaState, h_f
 import { agents, appHome, checking, closeOverlay, exec, focused, hc, home, knownAgents, layout, layouts, nextCommand, notify, props, readTextFile, run, setShared, shared, spaces, theme, writeTextFile } from "herdr";
 import {
   ACTIVE, ACTIVITIES, AGENT, HOME_SPACE, MAX_DRIVING, ORCHESTRATOR_TAB, RISKS, SCAN, STAGES, allowedRepo, configPath, goalsPath, move,
-  nextToStart, orchestratorTask, parseBoard, parseChat, parseRoots, startStage, trustedPlan, workerSettings, workerTask,
+  nextToStart, orchestratorTask, parseBoard, parseChat, parseRoots, startStage, workerSettings, workerTask,
 } from "./model.mjs";
 import { referenceSite } from "./reference.mjs";
 
@@ -458,7 +458,7 @@ export default class Fsd extends View {
         .child(chip(t, goal.repo.split("/").pop()).child(icon("folder", t.muted)))
         .children(goal.risk ? [chip(t, RISKS[goal.risk], goal.risk === "high" ? t.blocked : t.muted)] : [])
         .children(goal.size ? [chip(t, `크기 ${goal.size}`)] : [])
-        .children(goal.plan ? [trustedPlan(goal) ? chip(t, "계획 있음 · 바로 구현", t.accent) : chip(t, "계획 초안 · 승인 필요", t.blocked)] : []))
+        .children(goal.plan ? [goal.planTrusted ? chip(t, "계획 있음 · 바로 구현", t.accent) : chip(t, "계획 초안 · 승인 필요", t.blocked)] : []))
       .child(label(t, "완료 조건"))
       .child(v_flex().gap(3).children(goal.acceptance.map((item) => h_flex().items_start().gap(7).text_size(12)
         .child(div().pt(6).child(dot(t.accent, 5))).child(paragraph(item).flex_1()))));

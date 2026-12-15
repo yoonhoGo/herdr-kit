@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { ACTIVE, HOME_SPACE, configPath, enqueue, goalsPath, hookFields, move, orchestratorNote, parseBoard, parseRoots } from "./model.mjs";
+import { ACTIVE, HOME_SPACE, configPath, enqueue, goalsPath, hookFields, move, orchestratorNote, parseBoard, parseJira, parseRoots } from "./model.mjs";
 
 const usage = "node fsd.mjs add [JSON_FILE|-] | note TEXT | list | show ID | report ID [--stage plan_ready|pr_ready] [--plan FILE|-] [--pr URL] [--note TEXT] | hook ID";
 
@@ -85,8 +85,9 @@ try {
         await update(path, (board) => orchestratorNote(board, id, now));
       } else {
         const input = JSON.parse(await readInput(id));
-        const roots = parseRoots(await readOptional(configPath(home)), homedir());
-        await update(path, (board) => enqueue(board, input, roots, now));
+        const config = await readOptional(configPath(home));
+        const roots = parseRoots(config, homedir());
+        await update(path, (board) => enqueue(board, input, roots, now, parseJira(config)));
         console.log(JSON.stringify({ id: input.id, stage: "queued" }));
       }
     } else {
