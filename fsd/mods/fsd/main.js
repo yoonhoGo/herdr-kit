@@ -7,7 +7,7 @@ import { Button, Input, InputState, Link, Textarea, TextareaState, h_flex, v_fle
 import { agents, appHome, checking, closeOverlay, exec, focused, hc, home, knownAgents, layout, layouts, nextCommand, notify, props, readTextFile, run, setShared, shared, spaces, theme, writeTextFile } from "herdr";
 import {
   ACTIVE, ACTIVITIES, AGENT, HOME_SPACE, MAX_DRIVING, ORCHESTRATOR_TAB, RISKS, SCAN, STAGES, allowedRepo, configPath, goalsPath, move,
-  nextToStart, orchestratorTask, parseBoard, parseChat, parseRoots, startStage, workerSettings, workerTask,
+  nextToStart, orchestratorTask, parseBoard, parseChat, parseRoots, startStage, trustedPlan, workerSettings, workerTask,
 } from "./model.mjs";
 import { referenceSite } from "./reference.mjs";
 
@@ -444,7 +444,7 @@ export default class Fsd extends View {
           .disabled(busy || !this.draft.input.value().trim())));
   }
 
-  // 대기열과 이전 제안의 카드. 처음부터 계획이 있으면 그 계획도 보인다(계획 게이트 없이 구현한다).
+  // 대기열과 이전 제안의 카드. 계획이 있으면 그 계획도 보인다. 개발자 요청이나 Jira에서 온 계획은 바로 구현, 그 밖은 승인 필요.
   renderQueued(t, goal) {
     const body = card(t);
     if (goal.sources.length) goal.sources.forEach((source, i) => body.child(referenceLink(t, source, `source-${goal.id}-${i}`)));
@@ -455,7 +455,7 @@ export default class Fsd extends View {
         .child(chip(t, goal.repo.split("/").pop()).child(icon("folder", t.muted)))
         .children(goal.risk ? [chip(t, RISKS[goal.risk], goal.risk === "high" ? t.blocked : t.muted)] : [])
         .children(goal.size ? [chip(t, `크기 ${goal.size}`)] : [])
-        .children(goal.plan ? [chip(t, "계획 있음 · 바로 구현", t.accent)] : []))
+        .children(goal.plan ? [trustedPlan(goal) ? chip(t, "계획 있음 · 바로 구현", t.accent) : chip(t, "계획 초안 · 승인 필요", t.blocked)] : []))
       .child(label(t, "완료 조건"))
       .child(v_flex().gap(3).children(goal.acceptance.map((item) => h_flex().items_start().gap(7).text_size(12)
         .child(div().pt(6).child(dot(t.accent, 5))).child(paragraph(item).flex_1()))));
